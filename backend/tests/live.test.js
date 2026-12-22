@@ -1,0 +1,75 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { buildMatchScript } = require('../simulator/matchScript');
+const base = process.env.TEST_BASE_URL;
+const WebSocket = base ? require('ws') : null;
+const skip = !base;
+const adminEmail = process.env.ADMIN_EMAIL || 'admin@krikbuzz.test';
+const adminPassword = process.env.ADMIN_PASSWORD || 'AdminPass123!';
+const fanEmail = process.env.FAN_EMAIL || 'fan@krikbuzz.test';
+const fanPassword = process.env.FAN_PASSWORD || 'FanPass123!';
+async function request(path, options = {}) {
+  return fetch(`${base}${path}`, { ...options, headers: { 'Content-Type': 'application/json', ...(options.headers || {}) } });
+}
+async function login(email, password) {
+  const response = await request('/api/auth/login', { method: 'POST', body: JSON.stringify({ email, password }) });
+  assert.equal(response.status, 200);
+  return (await response.json()).token;
+}
+
+test('live HTTP endpoint contract (requires TEST_BASE_URL and configured Atlas)', { skip }, async () => {
+  let response = await request('/api/health');
+  assert.deepEqual(await response.json(), { status: 'ok' });
+
+  const uniqueEmail = `test-${Date.now()}@krikbuzz.test`;
+  response = await request('/api/auth/signup', { method: 'POST', body: JSON.stringify({ email: uniqueEmail, password: 'TestPass123!', name: 'Contract Tester' }) });
+  assert.equal(response.status, 201);
+  const signup = await response.json();
+  assert.equal(signup.user.role, 'fan');
+  assert.ok(signup.token);
+
+  const fanToken = await login(fanEmail, fanPassword);
+  const adminToken = await login(adminEmail, adminPassword);
+  response = await request('/api/matches'); assert.equal(response.status, 200);
+  const matches = await response.json(); assert.ok(Array.isArray(matches));
+  response = await request('/api/matches/demo/balls?since=0'); assert.equal(response.status, 200);
+  assert.ok(Array.isArray((await response.json()).balls));
+  response = await request('/api/matches/demo/leaderboard'); assert.equal(response.status, 200);
+  assert.ok(Array.isArray((await response.json()).leaderboard));
+  response = await request('/api/matches/demo/chat'); assert.equal(response.status, 200);
+  assert.ok(Array.isArray((await response.json()).messages));
+  response = await request('/api/matches/demo/ask', { method: 'POST', body: JSON.stringify({ question: 'What is the current score?' }) });
+  assert.equal(response.status, 200); assert.equal(typeof (await response.json()).answer, 'string');
+
+  response = await request('/api/matches/demo/chat', { method: 'POST', headers: { Authorization: `Bearer ${fanToken}` }, body: JSON.stringify({ text: 'Good cricket!' }) });
+  assert.ok([201, 422, 429].includes(response.status));
+  response = await request('/api/matches/demo/predictions', { method: 'POST', headers: { Authorization: `Bearer ${fanToken}` }, body: JSON.stringify({ innings: 1, over: -1, bucket: 'invalid' }) });
+  assert.equal(response.status, 400);
+  response = await request('/api/matches/demo/simulate', { method: 'POST', headers: { Authorization: `Bearer ${fanToken}` } });
+  assert.equal(response.status, 403);
+  response = await request('/api/matches/demo/simulate', { method: 'POST', headers: { Authorization: `Bearer ${adminToken}` } });
+  assert.equal(response.status, 201);
+});
+
+test('live WebSocket sends ordered ball messages (requires TEST_BASE_URL)', { skip }, async () => {
+  const wsBase = base.replace(/^http/, 'ws');
+  const ws = new WebSocket(`${wsBase}/ws?matchId=demo&since=0`);
+  const messages = [];
+  await new Promise((resolve, reject) => {
+    const timeout = setTimeout(() => reject(new Error('No ball replay received')), 10000);
+    ws.on('message', raw => {
+      const data = JSON.parse(raw);
+      if (data.type === 'ball') { messages.push(data); if (messages.length >= 3) { clearTimeout(timeout); resolve(); } }
+    });
+    ws.on('error', reject);
+  });
+  ws.close();
+  assert.ok(messages.every(m => m.type === 'ball'));
+  assert.ok(messages.every((m, i) => i === 0 || m.seq > messages[i - 1].seq));
+});
+
+test('script is fixed-length for the 20-over target (pure local test)', () => {
+  const script = buildMatchScript();
+  assert.equal(script.filter(b => b.innings === 1 && b.legal).length, 120);
+  assert.equal(script.filter(b => b.innings === 2 && b.legal).length, 120);
+});
