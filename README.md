@@ -52,6 +52,7 @@ One process serves the API, the WebSocket and the built frontend on `0.0.0.0:$PO
 | `GEMINI_API_KEY` | No | Without it, template commentary and answers are used |
 | `GEMINI_MODEL` | No | Model name |
 | `PORT` | No | Defaults to 3000 |
+| `VITE_API_URL` | No | Frontend build only: backend address when hosted separately |
 
 Never commit `.env`; it is listed in `.gitignore`.
 
@@ -66,9 +67,16 @@ cd frontend && npm run dev
 
 Vite forwards `/api` and `/ws` to port 3000. For another port, start Vite with `BACKEND_PORT` set.
 
-### Deploying on Replit
+### Deploying: Render (backend) and Vercel (frontend)
 
-Add the variables above in **Secrets**. Build command: `npm run install:all && npm run build`. Run command: `npm start`. In Atlas, allow the deployment's network access.
+1. **MongoDB Atlas:** under Network Access, allow `0.0.0.0/0`, because Render's outgoing address can change. Use a strong database password.
+2. **Render:** New > Blueprint, pick this repository (it reads `render.yaml`), then enter `MONGODB_URI`, `ADMIN_PASSWORD`, `FAN_PASSWORD` and `GEMINI_API_KEY`. Do not set `PORT`.
+3. **Check:** `https://<your-service>.onrender.com/api/health` returns `{"status":"ok"}`.
+4. **Vercel:** import the repository, set **Root Directory** to `frontend`, and add `VITE_API_URL=https://<your-service>.onrender.com`. Redeploy after changing it, as it is read at build time.
+
+The Render address serves the whole app (frontend, API and WebSocket), so it works on its own.
+
+A free Render service sleeps after 15 minutes without incoming traffic, which stops the match until the next visit. Use an uptime monitor to request `/api/health` every 10 minutes, or a paid plan.
 
 ## Test logins
 

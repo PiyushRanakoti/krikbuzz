@@ -1,4 +1,5 @@
-const API = import.meta.env.VITE_API_URL || '';
+// Empty when the backend serves this page. On a separate host (Vercel), set VITE_API_URL to the backend address.
+export const API = (import.meta.env.VITE_API_URL || '').trim().replace(/\/+$/, '');
 
 // Storage can throw in private mode, so every access is guarded.
 function read(key) { try { return localStorage.getItem(key); } catch { return null; } }
