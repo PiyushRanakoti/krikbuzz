@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { api } from '../api/client';
 
-const BUCKETS = ['0-5', '6-10', '11+'];
+const BUCKETS = [['0-5', 'Tight'], ['6-10', 'Steady'], ['11+', 'Big over']];
 
 export default function Predictions({ target, user, onLogin }) {
   const [bucket, setBucket] = useState('6-10');
@@ -30,10 +30,13 @@ export default function Predictions({ target, user, onLogin }) {
           <fieldset>
             <legend className="mb-2 text-sm font-semibold">Runs in the over</legend>
             <div className="grid grid-cols-3 gap-2">
-              {BUCKETS.map(value => (
+              {BUCKETS.map(([value, mood]) => (
                 <label key={value} className="cursor-pointer">
                   <input type="radio" name="bucket" value={value} checked={bucket === value} onChange={() => setBucket(value)} className="peer sr-only" />
-                  <span className="grid h-14 place-items-center rounded-xl border-2 border-line font-score text-2xl font-bold peer-checked:border-field peer-checked:bg-field peer-checked:text-white peer-focus-visible:ring-4 peer-focus-visible:ring-rope">{value}</span>
+                  <span className="flex h-20 flex-col items-center justify-center rounded-2xl bg-mint text-pitch ring-1 ring-line peer-checked:bg-pitch peer-checked:text-white peer-focus-visible:ring-4 peer-focus-visible:ring-lime">
+                    <span className="font-score text-3xl font-bold leading-none">{value}</span>
+                    <span className="text-xs opacity-75">{mood}</span>
+                  </span>
                 </label>
               ))}
             </div>

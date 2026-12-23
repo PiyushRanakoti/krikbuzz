@@ -7,10 +7,11 @@ import Leaderboard from '../components/Leaderboard';
 import Chat from '../components/Chat';
 import AskMatch from '../components/AskMatch';
 import TabBar from '../components/TabBar';
+import OverChart from '../components/OverChart';
 import useMatchSocket from '../hooks/useMatchSocket';
 import { api, getUser, logout } from '../api/client';
 
-const HISTORY = 40; // Balls to show on first load, instead of the whole match history.
+const HISTORY = 140; // Enough for the whole current innings, not the whole match history.
 
 // Combine ball lists by seq. Live frames have no commentary, so keep any we already have.
 function mergeBalls(old, incoming) {
@@ -97,42 +98,47 @@ export default function App() {
   const show = (...ids) => (ids.includes(tab) ? 'block' : 'hidden lg:block'); // Panels stay mounted so state survives tab changes.
 
   return (
-    <div className="pb-24 lg:pb-8">
-      <header className="on-dark bg-pitch text-white">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-3 py-2">
-          <div>
-            <h1 className="font-score text-2xl font-bold leading-tight">Krikbuzz <span className="text-rope">Live</span></h1>
-            <p className="flex items-center gap-1.5 text-xs text-white/75" role="status">
+    <div className="pb-24 lg:pb-10">
+      {/* Header and scoreboard share one stadium-green backdrop. */}
+      <div className="on-dark stadium pb-10 text-white">
+        <header className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-4 py-3">
+          <div className="flex items-center gap-3">
+            <h1 className="font-score text-2xl font-bold">Krikbuzz <span className="text-rope">Live</span></h1>
+            <p className="flex items-center gap-1.5 rounded-full bg-white/10 px-2.5 py-1 text-xs" role="status">
               <span className={`h-2 w-2 rounded-full ${connection === 'live' ? 'bg-rope' : 'animate-pulse bg-amber-400'}`} aria-hidden="true" />
-              {connection === 'live' ? 'Connected' : connection === 'connecting' ? 'Connecting' : 'Reconnecting'}
+              {connection === 'live' ? 'Live' : connection === 'connecting' ? 'Connecting' : 'Reconnecting'}
             </p>
           </div>
           {user
-            ? <div className="flex min-w-0 items-center gap-2 text-sm"><span className="truncate">{user.name}</span><button type="button" className="min-h-[44px] shrink-0 underline" onClick={() => { logout(); setUser(null); }}>Log out</button></div>
-            : <button type="button" className="min-h-[44px] rounded-xl bg-rope px-4 font-semibold text-pitch" onClick={openLogin}>Log in</button>}
-        </div>
-      </header>
+            ? <div className="flex min-w-0 items-center gap-2 text-sm"><span className="hidden truncate sm:inline">{user.name}</span><button type="button" className="min-h-[44px] shrink-0 rounded-full px-3 ring-1 ring-white/30" onClick={() => { logout(); setUser(null); }}>Log out</button></div>
+            : <button type="button" className="min-h-[44px] rounded-full bg-rope px-5 font-semibold text-pitch" onClick={openLogin}>Log in</button>}
+        </header>
+        <Scoreboard match={match} balls={balls} compact={tab !== 'feed'} />
+      </div>
 
-      <main className="mx-auto max-w-6xl p-3">
-        {connection === 'reconnecting' && <p className="mb-3 rounded-xl bg-amber-100 p-3" role="status">Connection lost. Reconnecting, and missed balls will be filled in.</p>}
-        {error && (
-          <div role="alert" className="mb-3 flex items-center justify-between gap-3 rounded-xl bg-red-100 p-3 text-leather">
-            <span>Could not load the match: {error}</span>
-            <button type="button" className="btn shrink-0" onClick={ready ? refresh : start}>Retry</button>
-          </div>
-        )}
-        <div className="grid items-start gap-3 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-          <div className="space-y-3">
-            <Scoreboard match={match} balls={balls} compact={tab !== 'feed'} />
-            <div className={show('feed')}><BallFeed balls={balls} loading={loading} /></div>
-          </div>
-          <div className="space-y-3">
-            <div className={`${show('predict')} space-y-3`}>
-              <Predictions target={ready ? nextOver(latest) : null} user={user} onLogin={openLogin} />
-              <Leaderboard rows={leaderboard} user={user} loading={loading} />
+      {/* Content sheet overlaps the backdrop. */}
+      <main className="relative -mt-6 rounded-t-3xl bg-mint pt-3">
+        <div className="mx-auto max-w-6xl px-3">
+          {connection === 'reconnecting' && <p className="mb-3 rounded-xl bg-amber-100 p-3" role="status">Connection lost. Reconnecting, and missed balls will be filled in.</p>}
+          {error && (
+            <div role="alert" className="mb-3 flex items-center justify-between gap-3 rounded-xl bg-red-100 p-3 text-leather">
+              <span>Could not load the match: {error}</span>
+              <button type="button" className="btn shrink-0" onClick={ready ? refresh : start}>Retry</button>
             </div>
-            <div className={show('chat')}><Chat user={user} messages={messages} setMessages={setMessages} loadError={chatError} onLogin={openLogin} visible={tab === 'chat'} /></div>
-            <div className={show('ask')}><AskMatch /></div>
+          )}
+          <div className="grid items-start gap-3 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+            <div className={`${show('feed')} space-y-3`}>
+              <OverChart balls={balls} />
+              <BallFeed balls={balls} loading={loading} />
+            </div>
+            <div className="space-y-3">
+              <div className={`${show('predict')} space-y-3`}>
+                <Predictions target={ready ? nextOver(latest) : null} user={user} onLogin={openLogin} />
+                <Leaderboard rows={leaderboard} user={user} loading={loading} />
+              </div>
+              <div className={show('chat')}><Chat user={user} messages={messages} setMessages={setMessages} loadError={chatError} onLogin={openLogin} visible={tab === 'chat'} /></div>
+              <div className={show('ask')}><AskMatch /></div>
+            </div>
           </div>
         </div>
       </main>

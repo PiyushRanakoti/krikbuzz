@@ -1,52 +1,98 @@
 import BallDot, { ballLabel } from './BallDot';
+import { batterFigures, bowlerFigures, inningsBalls, initials } from './stats';
 
 const EMPTY = { runs: 0, wickets: 0, overs: '0.0', runRate: 0, legalBalls: 0 };
 
-// The match hero: batting side large, the other side small, and the over in progress.
-export default function Scoreboard({ match, balls, compact }) {
-  const full = compact ? 'hidden lg:block' : ''; // Phones show a short score on the other tabs.
-  if (!match) return <div className="h-60 animate-pulse rounded-2xl bg-pitch/80" role="status"><span className="sr-only">Loading score</span></div>;
+function Stat({ label, value }) {
+  return <div><dt className="text-xs text-white/60">{label}</dt><dd className="font-score text-2xl font-bold tabular-nums">{value}</dd></div>;
+}
 
-  const latest = balls[balls.length - 1];
+// A short banner after a boundary or wicket. The key restarts the animation on each new one.
+function Moment({ ball }) {
+  if (!ball || !(ball.wicket || ball.batRuns >= 4)) return null;
+  const text = ball.wicket ? `Wicket! ${ball.batter} is out` : `${ball.batRuns === 6 ? 'Six' : 'Four'} from ${ball.batter}`;
+  return <p key={ball.seq} className={`moment rounded-full px-3 py-1 text-sm font-semibold ${ball.wicket ? 'bg-leather text-white' : 'bg-rope text-pitch'}`}>{text}</p>;
+}
+
+// The match hero. On phones it shrinks (compact) while another tab is open.
+export default function Scoreboard({ match, balls, compact }) {
+  if (!match) return <div className="mx-auto h-64 max-w-6xl animate-pulse px-4" role="status"><div className="h-20 w-48 rounded-2xl bg-white/10" /><span className="sr-only">Loading score</span></div>;
+
+  const rows = inningsBalls(balls);
+  const latest = rows[rows.length - 1];
   const current = latest?.innings === 2 ? 1 : 0;
   const teams = match.teams || [];
   const score = match.innings?.[current] || EMPTY;
   const other = match.innings?.[1 - current] || EMPTY;
-  const thisOver = latest ? balls.filter(b => b.loop === latest.loop && b.innings === latest.innings && b.over === latest.over) : [];
+  const thisOver = latest ? rows.filter(b => b.over === latest.over) : [];
+  const ballsLeft = Math.max(0, 120 - score.legalBalls);
+  const need = other.runs + 1 - score.runs;
+  const full = compact ? 'hidden lg:block' : '';
 
-  // Chase line for the second innings, using a 120-ball (20 over) innings.
-  let chase = `Run rate ${score.runRate.toFixed(2)}`;
-  if (current === 1) {
-    const need = other.runs + 1 - score.runs;
-    const left = Math.max(0, 120 - score.legalBalls);
-    chase += need > 0 ? `. Needs ${need} from ${left} balls` : '. Target passed';
-  }
+  const crease = latest ? [latest.batter, latest.nonStriker].filter(Boolean).filter(n => !(latest.wicket && n === latest.batter)) : [];
+  const bowler = latest ? bowlerFigures(rows, latest.bowler) : null;
 
   return (
-    <section aria-label="Live score" className="rounded-2xl bg-pitch p-4 text-white sm:p-6">
-      <div className="flex items-baseline justify-between gap-3">
-        <h2 className="font-score text-2xl font-semibold">{teams[current]}</h2>
-        <span className="text-sm text-white/75">Innings {current + 1}</span>
-      </div>
-      <p className="mt-1 flex items-baseline gap-3 font-score font-bold leading-none">
-        <span className={`tabular-nums ${compact ? 'text-5xl lg:text-8xl' : 'text-7xl sm:text-8xl'}`}>{score.runs}<span className="text-rope">/{score.wickets}</span></span>
-        <span className="text-2xl text-white/80">{score.overs} ov</span>
-      </p>
-      <p className="mt-2 text-sm font-medium text-rope">{chase}</p>
-      <p className={`text-sm text-white/75 ${full}`}>
-        {teams[1 - current]}: {current === 0 ? 'yet to bat' : `${other.runs}/${other.wickets} in ${other.overs} overs`}
-      </p>
+    <section aria-label="Live score" className="mx-auto grid max-w-6xl gap-x-10 px-4 lg:grid-cols-2">
+      <div>
+        <div className="flex items-center gap-3">
+          <span aria-hidden="true" className="grid h-11 w-11 place-items-center rounded-full bg-rope font-score text-xl font-bold text-pitch">{initials(teams[current])}</span>
+          <div>
+            <h2 className="font-score text-2xl font-bold leading-none">{teams[current]}</h2>
+            <p className="text-sm text-white/60">vs {teams[1 - current]}, innings {current + 1}</p>
+          </div>
+        </div>
 
-      <div className={`mt-4 border-t border-white/15 pt-3 ${full}`}>
-        <p className="text-sm text-white/75">{latest ? `${latest.batter} facing ${latest.bowler}` : 'Waiting for the first ball'}</p>
+        <div className="mt-2 flex flex-wrap items-end gap-x-3">
+          <p className={`font-score font-bold leading-[0.95] tabular-nums ${compact ? 'text-6xl lg:text-[7.5rem]' : 'text-[6.5rem] sm:text-[7.5rem]'}`}>
+            {score.runs}<span className="text-white/40">/</span>{score.wickets}
+          </p>
+          <p className="pb-2 font-score text-2xl text-white/70">{score.overs} overs</p>
+        </div>
+
+        <div className={`min-h-[2rem] ${full}`}><Moment ball={latest} /></div>
+
+        <dl className={`mt-2 flex gap-8 ${full}`}>
+          <div className="flex gap-8">
+            <Stat label="Run rate" value={score.runRate.toFixed(2)} />
+            {current === 0
+              ? <Stat label="Projected" value={score.legalBalls ? Math.round(score.runRate * 20) : '–'} />
+              : <><Stat label="Required rate" value={need > 0 && ballsLeft ? (need * 6 / ballsLeft).toFixed(2) : '–'} /><Stat label={`${teams[0]}`} value={`${other.runs}/${other.wickets}`} /></>}
+          </div>
+        </dl>
+        {current === 1 && <p className="mt-2 font-semibold text-rope">{need > 0 ? `${need} needed from ${ballsLeft} balls` : 'Target passed'}</p>}
+      </div>
+
+      <div className={`mt-4 lg:mt-0 ${full}`}>
+        {latest ? (
+          <div className="rounded-2xl bg-white/[0.07] p-3 text-sm ring-1 ring-white/10">
+            <table className="w-full tabular-nums">
+              <thead className="text-xs text-white/60"><tr><th className="pb-1 text-left font-medium">Batting</th><th className="w-10 text-right font-medium">R</th><th className="w-10 text-right font-medium">B</th><th className="w-8 text-right font-medium">4s</th><th className="w-8 text-right font-medium">6s</th></tr></thead>
+              <tbody>
+                {crease.map(name => { const f = batterFigures(rows, name); return (
+                  <tr key={name}><th scope="row" className="py-1 text-left text-base font-semibold">{name}</th><td className="text-right font-score text-xl font-bold text-rope">{f.runs}</td><td className="text-right text-white/70">{f.balls}</td><td className="text-right text-white/70">{f.fours}</td><td className="text-right text-white/70">{f.sixes}</td></tr>
+                ); })}
+                {latest.wicket && <tr><td colSpan="5" className="py-1 text-white/60">New batter coming in</td></tr>}
+              </tbody>
+            </table>
+            <p className="mt-2 flex justify-between gap-2 border-t border-white/10 pt-2">
+              <span><span className="text-white/60">Bowling </span><span className="font-semibold">{bowler.name}</span></span>
+              <span className="font-score text-lg font-bold">{bowler.wickets}/{bowler.runs} <span className="font-semibold text-white/60">({bowler.overs})</span></span>
+            </p>
+          </div>
+        ) : <p className="text-white/70">Waiting for the first ball.</p>}
+
         {latest && (
-          <ol className="mt-2 flex gap-2 overflow-x-auto" aria-label={`Over ${latest.over + 1}`}>
-            {thisOver.map(ball => <li key={ball.seq} aria-label={ballLabel(ball)}><BallDot ball={ball} onDark /></li>)}
-          </ol>
+          <div className="mt-3 flex items-center gap-3">
+            <p className="shrink-0 text-sm text-white/60">Over {latest.over + 1}</p>
+            <ol className="flex gap-2 overflow-x-auto py-0.5" aria-label={`Balls in over ${latest.over + 1}`}>
+              {thisOver.map(ball => <li key={ball.seq} aria-label={ballLabel(ball)}><BallDot ball={ball} onDark /></li>)}
+            </ol>
+          </div>
         )}
       </div>
 
-      {/* Screen readers hear one short line per ball instead of the whole card. */}
+      {/* Screen readers hear one short line per ball instead of the whole board. */}
       <p className="sr-only" aria-live="polite">{teams[current]} {score.runs} for {score.wickets} after {score.overs} overs</p>
     </section>
   );

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../api/client';
+import { initials } from './stats';
 
 export default function Chat({ user, messages, setMessages, loadError, onLogin, visible }) {
   const [text, setText] = useState(''); const [error, setError] = useState(''); const [busy, setBusy] = useState(false);
@@ -24,11 +25,17 @@ export default function Chat({ user, messages, setMessages, loadError, onLogin, 
       <div ref={list} className="mb-3 h-[38vh] space-y-2 overflow-y-auto lg:h-72" role="log" aria-label="Chat messages" tabIndex="0">
         {loadError && <p className="text-leather">Could not load earlier messages: {loadError}</p>}
         {!messages.length && !loadError && <p className="text-muted">No messages yet. Say something about the last over.</p>}
-        {messages.slice(-50).map(m => (
-          <p key={m.id} className="w-fit max-w-[90%] break-words rounded-xl rounded-tl-sm bg-mint px-3 py-2">
-            <span className="block text-sm font-semibold text-field">{m.name}</span>{m.text}
-          </p>
-        ))}
+        {messages.slice(-50).map(m => {
+          const mine = m.name === user?.name;
+          return (
+            <div key={m.id} className={`flex items-end gap-2 ${mine ? 'flex-row-reverse' : ''}`}>
+              <span aria-hidden="true" className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-mint text-xs font-semibold text-pitch">{initials(m.name)}</span>
+              <p className={`max-w-[78%] break-words rounded-2xl px-3 py-2 ${mine ? 'rounded-br-sm bg-field text-white' : 'rounded-bl-sm bg-mint'}`}>
+                <span className={`block text-xs font-semibold ${mine ? 'text-rope' : 'text-field'}`}>{m.name}</span>{m.text}
+              </p>
+            </div>
+          );
+        })}
       </div>
       {user ? (
         <form onSubmit={send} className="flex gap-2">
