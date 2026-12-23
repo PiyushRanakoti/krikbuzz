@@ -1,37 +1,35 @@
 const express = require('express');
 const mongoose = require('mongoose');
-const { Ball, MatchState, Prediction, Commentary } = require('../db/models');
+const { Ball, MatchState, Prediction } = require('../db/models');
 const { auth } = require('../middleware/auth');
-const { addNextDelivery } = require('../simulator/simulator');
+const wrap = require('../middleware/wrap');
+const knownMatch = require('../middleware/knownMatch');
+const { buildMatchScript } = require('../simulator/matchScript');
 const { summarizeBalls } = require('../services/score');
 const { nextPredictionTarget } = require('../services/predictions');
-const { fallbackCommentary } = require('../services/ai');
+const { withCommentary } = require('../services/commentary');
 const router = express.Router();
 const MATCH_ID = 'demo';
+router.param('id', knownMatch);
 
-router.get('/', async (_req, res) => {
+router.get('/', wrap(async (_req, res) => {
   const state = await MatchState.findOne({ matchId: MATCH_ID }).lean();
   const loop = state?.loop || 1;
   const balls = await Ball.find({ matchId: MATCH_ID, loop }).sort({ seq: 1 }).lean();
   const innings = [summarizeBalls(balls, 1), summarizeBalls(balls, 2)];
-  const recentBalls = balls.slice(-12);
-  const comments = await Commentary.find({ matchId: MATCH_ID, scriptIndex: { $in: recentBalls.map(b => b.scriptIndex) } }).lean();
-  const byIndex = new Map(comments.map(c => [c.scriptIndex, c.text]));
-  res.json([{ id: MATCH_ID, status: 'live', teams: ['Delhi Falcons', 'Mumbai Mariners'], innings, latestSeq: state?.seq || 0, loop, recentBalls: recentBalls.map(b => ({ ...b, commentary: byIndex.get(b.scriptIndex) || fallbackCommentary(b) })) }]);
-});
-router.get('/:id/balls', async (req, res) => {
+  const recentBalls = await withCommentary(MATCH_ID, balls.slice(-12));
+  res.json([{ id: MATCH_ID, status: 'live', teams: ['Delhi Falcons', 'Mumbai Mariners'], innings, latestSeq: state?.seq || 0, loop, recentBalls }]);
+}));
+router.get('/:id/balls', wrap(async (req, res) => {
   const rawSince = Number(req.query.since || 0);
   const since = Number.isFinite(rawSince) ? Math.max(0, Math.floor(rawSince)) : 0;
   const balls = await Ball.find({ matchId: req.params.id, seq: { $gt: since } }).sort({ seq: 1 }).lean();
-  const comments = await Commentary.find({ matchId: req.params.id, scriptIndex: { $in: balls.map(b => b.scriptIndex) } }).lean();
-  const byIndex = new Map(comments.map(c => [c.scriptIndex, c.text]));
-  res.json({ balls: balls.map(b => ({ ...b, commentary: byIndex.get(b.scriptIndex) || fallbackCommentary(b) })) });
-});
-router.post('/:id/predictions', auth, async (req, res) => {
+  res.json({ balls: await withCommentary(req.params.id, balls) });
+}));
+router.post('/:id/predictions', auth, wrap(async (req, res) => {
   if (req.user.role !== 'fan') return res.status(403).json({ error: 'Predictions are for fans only' });
   const { innings, over, bucket } = req.body || {};
-  if (![1, 2].includes(Number(innings)) || !Number.isInteger(Number(over)) || Number(over) < 0 || !['0-5', '6-10', '11+'].includes(bucket)) return res.status(400).json({ error: 'Invalid prediction' });
-  const { buildMatchScript } = require('../simulator/matchScript');
+  if (![1, 2].includes(Number(innings)) || !Number.isInteger(Number(over)) || Number(over) < 0 || Number(over) > 19 || !['0-5', '6-10', '11+'].includes(bucket)) return res.status(400).json({ error: 'Invalid prediction' });
   const script = buildMatchScript();
   const session = await mongoose.startSession();
   let prediction;
@@ -52,8 +50,8 @@ router.post('/:id/predictions', auth, async (req, res) => {
     if (err.status) return res.status(err.status).json({ error: err.message });
     res.status(err.code === 11000 ? 409 : 500).json({ error: err.code === 11000 ? 'Prediction already submitted for this over' : 'Could not save prediction' });
   } finally { await session.endSession(); }
-});
-router.get('/:id/leaderboard', async (req, res) => {
+}));
+router.get('/:id/leaderboard', wrap(async (req, res) => {
   const rows = await Prediction.aggregate([
     { $match: { matchId: req.params.id } },
     { $group: { _id: '$userId', points: { $sum: '$points' }, predictions: { $sum: 1 } } },
@@ -62,5 +60,5 @@ router.get('/:id/leaderboard', async (req, res) => {
     { $unwind: '$user' }, { $project: { name: '$user.name', points: 1, predictions: 1 } }
   ]);
   res.json({ leaderboard: rows });
-});
+}));
 module.exports = router;

@@ -11,7 +11,7 @@ const userSchema = new Schema({
 const ballSchema = new Schema({
   matchId: { type: String, required: true, index: true }, seq: { type: Number, required: true }, scriptIndex: Number,
   loop: { type: Number, required: true }, innings: Number, over: Number, ball: Number,
-  battingTeam: String, bowlingTeam: String, batter: String, bowler: String,
+  battingTeam: String, bowlingTeam: String, batter: String, nonStriker: String, bowler: String,
   runs: Number, batRuns: Number, extras: Number, extraType: String, wicket: Boolean,
   wicketType: String, dismissed: String, legal: Boolean, commentary: String,
   createdAt: { type: Date, default: Date.now }

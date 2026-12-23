@@ -3,12 +3,17 @@ const { Ball, MatchState, Prediction } = require('../db/models');
 const { buildMatchScript } = require('./matchScript');
 const { bucketFor, scorePrediction } = require('../services/score');
 const { broadcastBall } = require('../ws/hub');
-const { generateCommentaryBatch } = require('../services/ai');
+const { withCommentary, prepareCommentary } = require('../services/commentary');
 
 const MATCH_ID = 'demo';
 let timer = null;
 let advancing = Promise.resolve();
 const script = buildMatchScript();
+
+// Prepare commentary ahead of play, in the background.
+function prepare(position) {
+  prepareCommentary(MATCH_ID, script, position).catch(err => console.warn('Commentary batch failed:', err.message));
+}
 
 async function settleOver(innings, over, loop) {
   const overBalls = await Ball.find({ matchId: MATCH_ID, innings, over, loop }).lean();
@@ -55,13 +60,10 @@ async function addNextDelivery() {
       });
     } finally { await session.endSession(); }
 
-    // Persist first, then broadcast. AI work never blocks the delivery.
-    broadcastBall(MATCH_ID, { type: 'ball', ...ball.toObject() });
-    if (ball.seq % 20 === 0 || savedState.position === script.length) {
-      Ball.find({ matchId: MATCH_ID, loop: ball.loop }).sort({ seq: -1 }).limit(20).lean()
-        .then(rows => rows.reverse()).then(rows => generateCommentaryBatch(rows))
-        .catch(err => console.warn('Commentary batch failed:', err.message));
-    }
+    // Persist first, then broadcast. Only saved lines are read here; the AI is never awaited.
+    const [line] = await withCommentary(MATCH_ID, [ball.toObject()]);
+    broadcastBall(MATCH_ID, { type: 'ball', ...line });
+    if (ball.seq % 10 === 0) prepare(savedState.position);
     if (ball.legal && ball.ball === 6) await settleOver(ball.innings, ball.over, ball.loop);
     return ball;
   });
@@ -71,6 +73,7 @@ async function addNextDelivery() {
 
 function startSimulator() {
   if (timer) return;
+  prepare(0);
   timer = setInterval(() => addNextDelivery().catch(err => console.error(err)), 2500);
   timer.unref?.();
 }

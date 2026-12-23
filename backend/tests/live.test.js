@@ -68,6 +68,53 @@ test('live WebSocket sends ordered ball messages (requires TEST_BASE_URL)', { sk
   assert.ok(messages.every((m, i) => i === 0 || m.seq > messages[i - 1].seq));
 });
 
+test('live errors, limits and locking (requires TEST_BASE_URL)', { skip }, async () => {
+  const post = async (path, body, token) => (await request(path, { method: 'POST', body: typeof body === 'string' ? body : JSON.stringify(body), headers: token ? { Authorization: `Bearer ${token}` } : {} })).status;
+  assert.equal(await post('/api/auth/login', { email: fanEmail, password: 12345678 }), 400);
+  assert.equal(await post('/api/auth/login', '{broken'), 400);
+  assert.equal(await post('/api/auth/login', { email: fanEmail, password: 'wrong-password' }), 401);
+  assert.equal(await post('/api/auth/signup', { email: 'nope', password: 'TestPass123!', name: 'x' }), 400);
+  assert.equal(await post('/api/matches/demo/chat', { text: 'hi' }), 401);
+  assert.equal((await request('/api/matches/unknown/balls')).status, 404);
+  assert.equal((await request('/api/nothing')).status, 404);
+
+  // A new fan, so the limits start from zero.
+  const signup = await request('/api/auth/signup', { method: 'POST', body: JSON.stringify({ email: `limits-${Date.now()}@krikbuzz.test`, password: 'TestPass123!', name: 'Limits' }) });
+  const { token } = await signup.json();
+  assert.equal(await post('/api/matches/demo/chat', { text: 'shit' }, token), 422);
+  for (let i = 0; i < 4; i++) assert.equal(await post('/api/matches/demo/chat', { text: `ball ${i}` }, token), 201);
+  assert.equal(await post('/api/matches/demo/chat', { text: 'one too many' }, token), 429);
+
+  const { balls } = await (await request('/api/matches/demo/balls?since=0')).json();
+  const last = balls[balls.length - 1];
+  assert.equal(await post('/api/matches/demo/predictions', { innings: last.innings, over: last.over, bucket: '6-10' }, token), 409);
+  if (last.over < 19 && last.ball < 4) {
+    const next = { innings: last.innings, over: last.over + 1, bucket: '6-10' };
+    assert.equal(await post('/api/matches/demo/predictions', next, token), 201);
+    assert.equal(await post('/api/matches/demo/predictions', next, token), 409);
+  }
+});
+
+test('live reconnect resumes after since with no gaps (requires TEST_BASE_URL)', { skip }, async () => {
+  const { balls } = await (await request('/api/matches/demo/balls?since=0')).json();
+  const since = balls[Math.max(0, balls.length - 5)].seq;
+  const ws = new WebSocket(`${base.replace(/^http/, 'ws')}/ws?matchId=demo&since=${since}`);
+  const seqs = [];
+  await new Promise((resolve, reject) => {
+    const timeout = setTimeout(() => reject(new Error('Not enough balls')), 20000);
+    ws.on('message', raw => {
+      const data = JSON.parse(raw);
+      if (data.type !== 'ball') return;
+      assert.ok(data.commentary);
+      seqs.push(data.seq);
+      if (seqs.length >= 7) { clearTimeout(timeout); resolve(); } // Replay, then live.
+    });
+    ws.on('error', reject);
+  });
+  ws.close();
+  assert.deepEqual(seqs, seqs.map((_, i) => since + 1 + i));
+});
+
 test('script is fixed-length for the 20-over target (pure local test)', () => {
   const script = buildMatchScript();
   assert.equal(script.filter(b => b.innings === 1 && b.legal).length, 120);

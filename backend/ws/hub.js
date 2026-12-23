@@ -1,6 +1,7 @@
 const { WebSocketServer } = require('ws');
 const { Ball } = require('../db/models');
 const { orderedReplay } = require('./replay');
+const { withCommentary } = require('../services/commentary');
 const clients = new Map();
 let wss;
 
@@ -17,7 +18,7 @@ function broadcastChat(matchId, message) {
   for (const client of clients.get(matchId) || []) send(client, { type: 'chat', message });
 }
 function attachWebSocket(server) {
-  wss = new WebSocketServer({ noServer: true });
+  wss = new WebSocketServer({ noServer: true, maxPayload: 4096 }); // Clients never send large frames.
   server.on('upgrade', (request, socket, head) => {
     const url = new URL(request.url, 'http://localhost');
     if (url.pathname !== '/ws') return socket.destroy();
@@ -29,6 +30,12 @@ function attachWebSocket(server) {
     const rawSince = Number(url.searchParams.get('since') || 0);
     const since = Number.isFinite(rawSince) ? Math.max(0, Math.floor(rawSince)) : 0;
     const client = ws;
+    if (matchId !== 'demo') return ws.close(1008, 'Match not found');
+    // Listen before replaying, so a client that drops mid-replay is still cleaned up.
+    ws.isAlive = true;
+    ws.on('pong', () => { ws.isAlive = true; });
+    ws.on('close', () => clients.get(matchId)?.delete(client));
+    ws.on('error', () => clients.get(matchId)?.delete(client));
     client.matchId = matchId;
     client.lastSeq = since;
     client.pending = [];
@@ -40,7 +47,7 @@ function attachWebSocket(server) {
       while (true) {
         const batch = await Ball.find({ matchId, seq: { $gt: cursor } }).sort({ seq: 1 }).limit(500).lean();
         if (!batch.length) break;
-        for (const ball of batch) {
+        for (const ball of await withCommentary(matchId, batch)) {
           if (ball.seq > cursor) { send(client, { type: 'ball', ...ball }); cursor = ball.seq; }
         }
         if (batch.length < 500) break;
@@ -50,10 +57,6 @@ function attachWebSocket(server) {
       client.pending = [];
       client.replaying = false;
     } catch (err) { ws.close(1011, 'Replay failed'); }
-    ws.isAlive = true;
-    ws.on('pong', () => { ws.isAlive = true; });
-    ws.on('close', () => clients.get(matchId)?.delete(client));
-    ws.on('error', () => clients.get(matchId)?.delete(client));
   });
   const heartbeat = setInterval(() => {
     for (const ws of wss.clients) {

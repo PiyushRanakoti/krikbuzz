@@ -23,7 +23,7 @@ MongoDB Atlas (users, match state, balls, predictions, chat, commentary)
 - `Ball`: immutable delivery facts, unique `(matchId, seq)`, loop and innings context. `legal` determines over progress.
 - `Prediction`: user, match, innings, over, loop, selected bucket, settlement points; unique `(matchId,userId,innings,over,loop)`.
 - `Chat`: match, sender, text and timestamp.
-- `Commentary`: generated/fallback text keyed by `(matchId,scriptIndex)` so the same scripted delivery commentary is reused on later loops.
+- `Commentary`: AI-written text keyed by match, script version and `scriptIndex` so the same scripted delivery commentary is reused on later loops.
 
 ## Delivery and replay ordering
 
@@ -35,7 +35,7 @@ Score totals sum `runs` across all deliveries; wickets count wicket flags; legal
 
 ## Trade-offs and first bottlenecks at 100,000 fans
 
-This assignment is intentionally a single-instance prototype. WebSocket fan-out is in-process and O(number of connected clients) per ball; one process and one MongoDB writer will become the first constraints. A single MongoDB query per replay client can create read pressure, and storing every delivery indefinitely is expensive (the demo retention job keeps 30 days). At 100,000 concurrent fans, add a horizontally scalable WebSocket gateway with Redis/NATS pub-sub, a durable event stream, indexes/read models for score and leaderboard, rate limiting shared across instances, and a CDN/cache for static assets. Use load tests and measured tail latency before selecting infrastructure. Multi-instance deployment also requires distributed simulator leadership/locking and the existing MongoDB-backed AI quota counter can remain shared across instances.
+This assignment is intentionally a single-instance prototype. WebSocket fan-out is in-process and O(number of connected clients) per ball; one process and one MongoDB writer will become the first constraints. A single MongoDB query per replay client can create read pressure, and storing every delivery indefinitely is expensive (the demo keeps 6 hours). At 100,000 concurrent fans, add a horizontally scalable WebSocket gateway with Redis/NATS pub-sub, a durable event stream, indexes/read models for score and leaderboard, rate limiting shared across instances, and a CDN/cache for static assets. Use load tests and measured tail latency before selecting infrastructure. Multi-instance deployment also requires distributed simulator leadership/locking and the existing MongoDB-backed AI quota counter can remain shared across instances.
 
 ## Security notes
 

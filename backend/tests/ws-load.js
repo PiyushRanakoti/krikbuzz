@@ -2,6 +2,7 @@
 const WebSocket = require('ws');
 const wsBase = process.argv[2] || 'ws://127.0.0.1:3000';
 const httpBase = wsBase.replace(/^ws:/, 'http:').replace(/^wss:/, 'https:');
+const startedAt = Date.now() + 2000;
 const clients = Array.from({ length: 50 }, () => new WebSocket(`${wsBase}/ws?matchId=demo&since=0`));
 const seen = Array.from({ length: 50 }, () => new Set());
 const lastSeq = Array(50).fill(0), delays = [], duplicates = [], outOfOrder = [];
@@ -15,7 +16,8 @@ clients.forEach((ws, i) => {
     if (msg.seq <= lastSeq[i]) outOfOrder.push({ client: i, seq: msg.seq });
     seen[i].add(msg.seq);
     lastSeq[i] = Math.max(lastSeq[i], msg.seq);
-    delays.push(Date.now() - new Date(msg.createdAt).getTime());
+    const age = Date.now() - new Date(msg.createdAt).getTime();
+    if (new Date(msg.createdAt).getTime() > startedAt) delays.push(age); // Replayed history is not latency.
   });
 });
 setTimeout(async () => {

@@ -32,14 +32,10 @@ Run locally against MongoDB 8.0 (single-node replica set), no Gemini key.
 - Passed: `npm test` with TEST_BASE_URL (11/11); 50 WebSocket clients, 0 missed/duplicate/out-of-order balls; prediction save, duplicate and locked-over rejection, scoring; replay and seq after restart; chat 429; frontend build; UI in Chrome at 360px and 1280px.
 - Redesigned frontend: green theme, bottom tabs on phones, login sheet, short history on first load, Vite proxy now defaults to port 3000.
 
-### Open issues (not fixed)
-- Database is MongoDB; the assignment requires PostgreSQL.
-- `POST /api/auth/login` with a numeric password crashes the server; async routes lack error handling.
-- Match script: bowlers come from the batting side, same batter at both ends, dismissed batters return, same bowler in consecutive overs.
-- Ball records drop `nonStriker`; WebSocket balls carry no commentary.
-- Signup accepts invalid emails; unknown match ids and unknown /api routes return 200.
-- Ask the match returns only a score summary without a Gemini key, and does not refuse unrelated questions.
-- Template commentary is saved permanently, so AI never replaces it.
-- 30-day retention keeps about 1 million balls.
-- Tests for several endpoints and behaviours are shallow or missing; per-file explanation is missing.
-- Gemini calls never exercised.
+### Fixed afterwards
+Login crash and async error handling; cricket rules in the match script; `nonStriker` saved; commentary on WebSocket balls and no saved templates; Ask the match answers and refusals; email validation; 404s; 6-hour retention; more tests; file explanations in README. Result: 15/15 tests with TEST_BASE_URL, 50 clients with 0 missed balls, p95 12 ms locally.
+
+### Still open
+- Database is MongoDB by choice; the assignment text says PostgreSQL.
+- Gemini calls never exercised (no key here).
+- Not run on Replit or Atlas.
