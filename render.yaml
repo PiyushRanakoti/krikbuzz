@@ -1,11 +1,12 @@
-# Render Blueprint: the backend, which also serves the built frontend at the same address.
+# Render Blueprint for the backend. The frontend is deployed on Vercel.
 services:
   - type: web
     name: krikbuzz
     runtime: node
     plan: free
-    buildCommand: npm run install:all && npm run build
-    startCommand: npm start
+    rootDir: backend
+    buildCommand: npm install
+    startCommand: node server.js
     healthCheckPath: /api/health
     envVars:
       - key: MONGODB_URI

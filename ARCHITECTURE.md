@@ -2,15 +2,15 @@
 
 ## 1. Overview
 
-Krikbuzz Live runs as **one Node.js process** with a MongoDB database. The same process serves the built React app, the REST API and the WebSocket on one port, and runs the match simulator.
+Krikbuzz Live runs its backend as **one Node.js process** with a MongoDB database. That process serves the REST API and the WebSocket on one port and runs the match simulator. In the deployed setup, Vercel hosts the React app and the backend runs on Render. Locally, the backend can also serve the built app.
 
 ```mermaid
 flowchart LR
   subgraph Fans
     W[React web app<br/>phone or desktop]
   end
-  subgraph Node["Node.js process, one port"]
-    ST[Static frontend]
+  V[Vercel<br/>static React app]
+  subgraph Node["Render: one Node.js process"]
     API[REST API<br/>Express]
     HUB[WebSocket hub<br/>ws]
     SIM[Ball simulator<br/>every 2.5 s]
@@ -19,7 +19,7 @@ flowchart LR
   DB[(MongoDB)]
   G[Google Gemini]
 
-  W -->|page| ST
+  W -->|page| V
   W -->|HTTPS| API
   W <-->|/ws| HUB
   SIM -->|save ball| DB

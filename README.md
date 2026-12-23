@@ -4,7 +4,9 @@ A mobile-first, real-time cricket match centre: live scoreboard, ball-by-ball co
 
 A built-in simulator plays a fixed, scripted T20 match (match id `demo`), one ball every 2.5 seconds, looping forever. No external cricket data is used.
 
-**Live link:** not published yet.
+**Live app:** https://krikbuzz-three.vercel.app
+
+**API and WebSocket:** https://krikbuzz-jsli.onrender.com ([health check](https://krikbuzz-jsli.onrender.com/api/health))
 
 | Live score (phone) | Predictions | Fan chat |
 |---|---|---|
@@ -39,7 +41,7 @@ npm run build
 npm start                       # http://localhost:3000
 ```
 
-One process serves the API, the WebSocket and the built frontend on `0.0.0.0:$PORT`.
+When the frontend has been built, the backend also serves it, so one address runs the whole app locally.
 
 ### Environment variables
 
@@ -67,16 +69,26 @@ cd frontend && npm run dev
 
 Vite forwards `/api` and `/ws` to port 3000. For another port, start Vite with `BACKEND_PORT` set.
 
-### Deploying: Render (backend) and Vercel (frontend)
+### Deployment
 
-1. **MongoDB Atlas:** under Network Access, allow `0.0.0.0/0`, because Render's outgoing address can change. Use a strong database password.
-2. **Render:** New > Blueprint, pick this repository (it reads `render.yaml`), then enter `MONGODB_URI`, `ADMIN_PASSWORD`, `FAN_PASSWORD` and `GEMINI_API_KEY`. Do not set `PORT`.
-3. **Check:** `https://<your-service>.onrender.com/api/health` returns `{"status":"ok"}`.
-4. **Vercel:** import the repository, set **Root Directory** to `frontend`, and add `VITE_API_URL=https://<your-service>.onrender.com`. Redeploy after changing it, as it is read at build time.
+The backend runs on Render and the frontend on Vercel.
 
-The Render address serves the whole app (frontend, API and WebSocket), so it works on its own.
+**Render (backend)**
 
-A free Render service sleeps after 15 minutes without incoming traffic, which stops the match until the next visit. Use an uptime monitor to request `/api/health` every 10 minutes, or a paid plan.
+| Setting | Value |
+|---|---|
+| Root Directory | `backend` |
+| Build Command | `npm install` |
+| Start Command | `node server.js` |
+| Health Check Path | `/api/health` |
+
+Add `MONGODB_URI`, `JWT_SECRET`, `ADMIN_PASSWORD`, `FAN_PASSWORD` and `GEMINI_API_KEY` under Environment. Do not set `PORT`. In MongoDB Atlas, allow `0.0.0.0/0` under Network Access and use a strong database password.
+
+**Vercel (frontend)**
+
+Set Root Directory to `frontend` and add `VITE_API_URL=https://krikbuzz-jsli.onrender.com`. Redeploy after changing it, as it is read at build time.
+
+A free Render service sleeps after 15 minutes without incoming traffic, which stops the match until the next visit. An uptime monitor that requests `/api/health` every 10 minutes prevents this.
 
 ## Test logins
 
@@ -112,7 +124,7 @@ These apply when the values in `.env.example` are kept. Accounts are created onl
 npm test                                   # unit tests; live tests are skipped
 TEST_BASE_URL=http://localhost:3000 npm test   # also HTTP and WebSocket tests
 npm run test:load --prefix backend         # 50 WebSocket clients
-npm run test:load --prefix backend -- wss://your-live-link
+npm run test:load --prefix backend -- wss://krikbuzz-jsli.onrender.com
 ```
 
 In PowerShell, set the variable first: `$env:TEST_BASE_URL="http://localhost:3000"; npm test`.
