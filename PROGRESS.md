@@ -36,6 +36,7 @@ Run locally against MongoDB 8.0 (single-node replica set), no Gemini key.
 Login crash and async error handling; cricket rules in the match script; `nonStriker` saved; commentary on WebSocket balls and no saved templates; Ask the match answers and refusals; email validation; 404s; 6-hour retention; more tests; file explanations in README. Result: 15/15 tests with TEST_BASE_URL, 50 clients with 0 missed balls, p95 12 ms locally.
 
 ### Still open
-- Database is MongoDB by choice; the assignment text says PostgreSQL.
+- Redis scaling, innings summary and bonus features not built.
+- No live link yet.
 - Gemini calls never exercised (no key here).
 - Not run on Replit or Atlas.

@@ -1,42 +1,255 @@
 # Architecture
 
-## Runtime
+## 1. Overview
 
-```text
-Browser (React/Vite build)
-  | HTTPS/HTTP + WebSocket
-  v
-Single Node process (0.0.0.0:$PORT)
-  |-- Express /api/auth, /api/matches
-  |-- ws /ws (subscribe, replay, live fan-out, heartbeat)
-  |-- static frontend/dist
-  |-- simulator timer (2.5s; one serialized delivery writer)
-  |-- services/ai.js (shared Gemini quota + fallbacks)
-  v
-MongoDB Atlas (users, match state, balls, predictions, chat, commentary)
+Krikbuzz Live runs as **one Node.js process** with a MongoDB database. The same process serves the built React app, the REST API and the WebSocket on one port, and runs the match simulator.
+
+```mermaid
+flowchart LR
+  subgraph Fans
+    W[React web app<br/>phone or desktop]
+  end
+  subgraph Node["Node.js process, one port"]
+    ST[Static frontend]
+    API[REST API<br/>Express]
+    HUB[WebSocket hub<br/>ws]
+    SIM[Ball simulator<br/>every 2.5 s]
+    AI[AI service<br/>quota and timeout]
+  end
+  DB[(MongoDB)]
+  G[Google Gemini]
+
+  W -->|page| ST
+  W -->|HTTPS| API
+  W <-->|/ws| HUB
+  SIM -->|save ball| DB
+  SIM -->|broadcast| HUB
+  API <--> DB
+  HUB -->|replay| DB
+  API --> AI
+  SIM -.background commentary.-> AI
+  AI --> G
 ```
 
-## Data model
+<img src="docs/images/desktop.png" width="760" alt="The match centre on desktop">
 
-- `User`: normalized unique email, bcrypt password hash, display name, server-controlled `fan` or `admin` role.
-- `MatchState`: one document per match; monotonically increasing `seq`, script `position`, loop, current innings and over. It is not deleted by retention cleanup.
-- `Ball`: immutable delivery facts, unique `(matchId, seq)`, loop and innings context. `legal` determines over progress.
-- `Prediction`: user, match, innings, over, loop, selected bucket, settlement points; unique `(matchId,userId,innings,over,loop)`.
-- `Chat`: match, sender, text and timestamp.
-- `Commentary`: AI-written text keyed by match, script version and `scriptIndex` so the same scripted delivery commentary is reused on later loops.
+## 2. Data model
 
-## Delivery and replay ordering
+```mermaid
+erDiagram
+  USER ||--o{ PREDICTION : makes
+  USER ||--o{ CHAT : sends
+  MATCHSTATE ||--o{ BALL : produces
+  BALL }o--o| COMMENTARY : "described by"
 
-Timer ticks and admin-triggered deliveries share a promise chain. A delivery is inserted, the state sequence and script cursor are saved, and only then is the ball broadcast. WebSocket clients subscribe to the match before querying history. While history is being sent, live deliveries are queued; replay is emitted in ascending sequence and queued deliveries are sorted and filtered against the last sequence before the connection switches to live mode. This closes the replay/live handoff race for a single process.
+  USER {
+    string email UK
+    string passwordHash
+    string name
+    string role "fan or admin"
+  }
+  MATCHSTATE {
+    string matchId UK
+    int seq "last sequence number"
+    int position "next script item"
+    int loop
+  }
+  BALL {
+    string matchId
+    int seq "unique per match"
+    int loop
+    int innings
+    int over
+    int ball
+    string batter
+    string nonStriker
+    string bowler
+    int runs
+    int batRuns
+    int extras
+    string extraType
+    bool wicket
+    bool legal
+    int scriptIndex
+  }
+  PREDICTION {
+    objectId userId
+    int innings
+    int over
+    int loop
+    string bucket
+    int points
+    bool settled
+  }
+  CHAT {
+    objectId userId
+    string name
+    string text
+    date createdAt
+  }
+  COMMENTARY {
+    string matchId "match and script version"
+    int scriptIndex
+    string text
+  }
+```
 
-## Score and prediction rules
+A seventh collection, `AiUsage`, counts Gemini calls per minute and per day and expires old counters.
 
-Score totals sum `runs` across all deliveries; wickets count wicket flags; legal balls alone determine overs and run rate. Prediction buckets map over runs to `0-5`, `6-10`, `11+`. Exact earns 10, adjacent earns 3, otherwise 0. Settlement occurs once six legal balls of the predicted over have been stored.
+| Unique index | Guarantees |
+|---|---|
+| `User.email` | One account per email |
+| `Ball (matchId, seq)` | No two balls share a sequence number |
+| `Prediction (matchId, userId, innings, over, loop)` | One prediction per fan per over |
+| `Commentary (matchId, scriptIndex)` | One line per scripted delivery |
 
-## Trade-offs and first bottlenecks at 100,000 fans
+## 3. How a ball reaches a fan
 
-This assignment is intentionally a single-instance prototype. WebSocket fan-out is in-process and O(number of connected clients) per ball; one process and one MongoDB writer will become the first constraints. A single MongoDB query per replay client can create read pressure, and storing every delivery indefinitely is expensive (the demo keeps 6 hours). At 100,000 concurrent fans, add a horizontally scalable WebSocket gateway with Redis/NATS pub-sub, a durable event stream, indexes/read models for score and leaderboard, rate limiting shared across instances, and a CDN/cache for static assets. Use load tests and measured tail latency before selecting infrastructure. Multi-instance deployment also requires distributed simulator leadership/locking and the existing MongoDB-backed AI quota counter can remain shared across instances.
+```mermaid
+sequenceDiagram
+  participant S as Simulator
+  participant D as MongoDB
+  participant H as WebSocket hub
+  participant F as Fans
+  participant A as Gemini
 
-## Security notes
+  S->>D: transaction: insert ball, advance seq and position
+  S->>D: read saved commentary line
+  S->>H: broadcast ball
+  H->>F: {"type":"ball","seq":n, ...}
+  Note over S,A: Every 10 balls, in the background
+  S-)A: ask for up to 20 upcoming lines
+  A-)D: save lines for later balls
+  S->>D: after 6 legal balls, score predictions
+```
 
-JWTs expire after 12 hours. Signup cannot set a role. Admin simulation requires a verified admin user. Secrets are environment-only. The chat blocklist is deliberately small and should be expanded/maintained; AI moderation is supplementary, not a guarantee. For public deployment, add stronger abuse controls, email verification, CSRF protections if cookie auth is introduced, and operational monitoring.
+The ball is saved before it is sent, so anything a fan has seen can be replayed. The simulator never waits for the AI. If no saved line exists, a template line is sent.
+
+Timer ticks and admin "simulate" calls share one promise chain, so two balls cannot take the same sequence number.
+
+## 4. Reconnect and replay
+
+A client remembers the last `seq` it received and reconnects with `since=<seq>`.
+
+```mermaid
+sequenceDiagram
+  participant C as Client
+  participant H as Hub
+  participant D as MongoDB
+
+  C->>H: connect /ws?matchId=demo&since=120
+  H->>H: subscribe client, queue live balls
+  H->>D: balls with seq > 120, in batches of 500
+  D-->>H: 121 to 134
+  Note over H: ball 135 happens during replay and is queued
+  H-->>C: 121 to 134
+  H-->>C: queued 135, after removing duplicates
+  H-->>C: live from 136
+```
+
+Subscribing **before** reading history is what prevents a gap between replay and live. The hub drops any queued ball already sent, so there are no duplicates.
+
+- The server pings every 30 seconds and closes connections that do not reply.
+- The client reconnects after 1 second, doubling up to 10 seconds.
+- On first load the app fetches only recent history, enough for the current innings.
+
+## 5. Predictions
+
+```mermaid
+flowchart TD
+  P[Fan sends innings, over, bucket] --> V{Valid input and fan role?}
+  V -- no --> E1[400, 401 or 403]
+  V -- yes --> N{Is it the next over, not yet started?}
+  N -- no --> E2[409 locked]
+  N -- yes --> U{Already predicted?}
+  U -- yes --> E3[409 duplicate]
+  U -- no --> OK[201 saved]
+  OK --> S[Over completes: 6 legal balls]
+  S --> R[Exact 10, adjacent 3, otherwise 0]
+```
+
+The lock is decided by the server. The check and the insert run in one database transaction that also writes to `MatchState`, so it conflicts with a simulator write that starts the over at the same moment.
+
+Over totals include wides, no-balls and byes. The leaderboard shows the top 50 by total points.
+
+## 6. AI design
+
+### Commentary
+- Only the batter, bowler, runs, wicket and extra type of each ball are sent.
+- Lines are requested ahead of play, 20 at a time.
+- Only valid AI output is saved; templates are never cached.
+- Saved lines are reused on later loops.
+
+### Ask the match
+
+```mermaid
+flowchart LR
+  Q[Question] --> F[Server computes facts<br/>from stored balls]
+  F --> O{Out of scope?}
+  O -- yes --> X[Refuse]
+  O -- no --> L[Gemini words the answer]
+  L --> C{Every number<br/>found in the facts?}
+  C -- yes --> A[Answer]
+  C -- no --> T[Template answer]
+  L -. unavailable .-> T
+```
+
+How invented statistics are limited:
+1. The server does all the arithmetic. The model only rewords facts.
+2. Any answer containing a number that is not in the facts is discarded.
+3. Questions about the future or other subjects are refused.
+
+The number check cannot catch a correct number attached to the wrong player, or a number written as a word.
+
+Facts cover the current loop of the match only.
+
+### Moderation
+A local blocklist runs first, then Gemini classifies the message. If Gemini is unavailable or out of quota, only the blocklist applies (it fails open).
+
+### Quota
+12 calls a minute and 450 a day, shared by all three features, with an 8-second timeout.
+
+## 7. Security
+
+- Passwords are hashed with bcrypt (cost 12).
+- Tokens expire after 12 hours.
+- Roles are checked on the server from the database record; sign-up cannot set a role.
+- Request bodies are limited to 32 KB and WebSocket frames to 4 KB.
+- Chat and questions are treated as untrusted data in AI prompts.
+- React escapes chat text, so it is not run as HTML.
+- Secrets come from environment variables only.
+
+Not yet in place: rate limits on login, sign-up and Ask the match; a restricted CORS origin; email verification.
+
+## 8. Trade-offs
+
+| Choice | Benefit | Cost |
+|---|---|---|
+| Single process | Simple, ordering is easy | No failover, limited connections |
+| In-memory fan-out | Fast, no extra service | Cannot run two instances |
+| MongoDB transactions | Safe locking and sequencing | Needs a replica set |
+| Scripted match | Repeatable and testable | Same match every loop; the chase always falls short |
+| Client refetches the score on each ball | One source of truth for totals | Extra requests per fan per ball |
+| 6-hour retention | Small database | Older balls cannot be replayed |
+| Chat limit in memory | No database writes | Resets on restart |
+
+## 9. What breaks first at 100,000 fans
+
+In the order expected (not load-tested):
+
+1. **Score refetching.** Every client calls the API after each ball, which is about 40,000 requests a second each to `/api/matches` and the leaderboard. Every one reads and totals data. Fix: send the score inside the WebSocket message, and cache the leaderboard.
+2. **WebSocket fan-out.** One process sends every ball to every socket in a loop. Fix: several gateway instances behind a load balancer, linked by Redis pub/sub.
+3. **Reconnect storms.** After an outage, every client asks for replay at once. Fix: an in-memory buffer of recent balls, and random delay before reconnecting.
+4. **Chat volume.** Each message goes to everyone and may call the AI. Fix: chat rooms, a separate service and queued moderation.
+5. **Simulator ownership.** With several instances, only one may produce balls. Fix: a leader lock.
+
+## 10. Testing
+
+| Area | How it is tested |
+|---|---|
+| Score maths, scoring, rate limit, replay merge | Unit tests |
+| Match script follows cricket rules | Unit test |
+| Endpoints, errors, locking, reconnect | Live tests with `TEST_BASE_URL` |
+| 50 concurrent clients | `tests/ws-load.js` |
+
+Not covered by automated tests: Gemini responses, quota exhaustion and simulator restart.

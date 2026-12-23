@@ -1,74 +1,165 @@
 # Krikbuzz Live
 
-A JavaScript-only, single-instance cricket match centre. The `demo` match is driven by a fixed local T20 delivery script and persisted in MongoDB Atlas; it does not use an external cricket data provider.
+A mobile-first, real-time cricket match centre: live scoreboard, ball-by-ball commentary, next-over predictions with a leaderboard, fan chat and "Ask the match".
+
+A built-in simulator plays a fixed, scripted T20 match (match id `demo`), one ball every 2.5 seconds, looping forever. No external cricket data is used.
+
+**Live link:** not published yet.
+
+| Live score (phone) | Predictions | Fan chat |
+|---|---|---|
+| <img src="docs/images/mobile-live.png" width="240" alt="Live scoreboard on a phone"> | <img src="docs/images/mobile-predict.png" width="240" alt="Prediction and leaderboard screen"> | <img src="docs/images/mobile-chat.png" width="240" alt="Fan chat screen"> |
+
+<img src="docs/images/desktop.png" width="760" alt="Desktop layout">
+
+See [ARCHITECTURE.md](ARCHITECTURE.md) for diagrams, the data model and trade-offs.
+
+## Tech stack
+
+| Layer | Used |
+|---|---|
+| Frontend | React 18, Vite, Tailwind CSS |
+| Backend | Node.js, Express, `ws` |
+| Database | MongoDB (Mongoose) |
+| Auth | bcrypt, JWT bearer tokens |
+| AI | Google Gemini (`gemini-3.5-flash-lite` by default) |
+
+JavaScript only.
 
 ## Setup
 
-1. Create a MongoDB Atlas database and allow the Replit deployment to connect to it.
-2. Add these values in **Replit → Tools → Secrets** (do not commit actual values):
-   - `MONGODB_URI` — required Atlas connection string.
-   - `JWT_SECRET` — long random signing secret.
-   - `GEMINI_API_KEY` — Google AI Studio key (optional; template fallbacks work without it).
-   - `GEMINI_MODEL` — `gemini-3.5-flash-lite` (kept configurable as requested).
-   - `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `FAN_EMAIL`, `FAN_PASSWORD` — required seed credentials (use the test values shown below or replace them).
-   - `PORT` — optional; defaults to `3000`.
-3. In the Replit Shell run `npm run install:all`, then `npm run build`, then `npm start`.
-4. The backend binds to `0.0.0.0` and serves the API, WebSocket, and `frontend/dist` on the same port.
+You need Node.js 20 or newer and a MongoDB database that supports transactions (MongoDB Atlas, or a local replica set).
 
-For local development, copy `.env.example` to `backend/.env`, fill the values, install both folders, run the backend in one terminal (`npm start --prefix backend`) and the frontend in another (`npm run dev --prefix frontend`). Vite proxies `/api` and `/ws` to port 3000.
+```bash
+git clone https://github.com/PiyushRanakoti/krikbuzz.git
+cd krikbuzz
+cp .env.example backend/.env    # then fill in real values
+npm run install:all
+npm run build
+npm start                       # http://localhost:3000
+```
 
-## Seed logins
+One process serves the API, the WebSocket and the built frontend on `0.0.0.0:$PORT`.
 
-Seed accounts are created only when those email addresses do not already exist:
+### Environment variables
 
-- Admin: `admin@krikbuzz.test` / `AdminPass123!`
-- Fan: `fan@krikbuzz.test` / `FanPass123!`
+| Name | Needed | Purpose |
+|---|---|---|
+| `MONGODB_URI` | Yes | Database connection string |
+| `JWT_SECRET` | Yes | Long random string that signs tokens |
+| `ADMIN_PASSWORD`, `FAN_PASSWORD` | Yes | Passwords for the seeded accounts |
+| `ADMIN_EMAIL`, `FAN_EMAIL` | No | Seeded account emails |
+| `GEMINI_API_KEY` | No | Without it, template commentary and answers are used |
+| `GEMINI_MODEL` | No | Model name |
+| `PORT` | No | Defaults to 3000 |
 
-Use private passwords in Replit Secrets before exposing the app publicly; the values below are for local assignment testing only. Signup always creates a `fan`; role checks are server-side.
+Never commit `.env`; it is listed in `.gitignore`.
+
+### Development mode
+
+Run these in two terminals, then open `http://localhost:5173`:
+
+```bash
+cd backend && node server.js
+cd frontend && npm run dev
+```
+
+Vite forwards `/api` and `/ws` to port 3000. For another port, start Vite with `BACKEND_PORT` set.
+
+### Deploying on Replit
+
+Add the variables above in **Secrets**. Build command: `npm run install:all && npm run build`. Run command: `npm start`. In Atlas, allow the deployment's network access.
+
+## Test logins
+
+| Role | Email | Password |
+|---|---|---|
+| Fan | `fan@krikbuzz.test` | `FanPass123!` |
+| Admin | `admin@krikbuzz.test` | `AdminPass123!` |
+
+These apply when the values in `.env.example` are kept. Accounts are created only if the email does not already exist. Sign-up always creates a fan.
+
+## API
+
+| Method and path | Auth | Body or query | Result |
+|---|---|---|---|
+| `GET /api/health` | None | | `{ "status": "ok" }` |
+| `POST /api/auth/signup` | None | `{email, password, name}` | `{token, user}` |
+| `POST /api/auth/login` | None | `{email, password}` | `{token, user}` |
+| `GET /api/matches` | None | | Match list with scores |
+| `GET /api/matches/:id/balls` | None | `?since=<seq>` | `{balls}` after `seq` |
+| `POST /api/matches/:id/predictions` | Fan | `{innings, over, bucket}` | 201, or 409 if locked or repeated |
+| `GET /api/matches/:id/leaderboard` | None | | `{leaderboard}` |
+| `GET /api/matches/:id/chat` | None | | Last 50 messages |
+| `POST /api/matches/:id/chat` | Any user | `{text}` | 201, 422 if blocked, 429 if too fast |
+| `POST /api/matches/:id/ask` | None | `{question}` | `{answer}` |
+| `POST /api/matches/:id/simulate` | Admin | | Bowls the next ball |
+| `WS /ws?matchId=<id>&since=<seq>` | None | | `ball` and `chat` messages |
+
+`innings` is 1 or 2. `over` counts from 0 to 19. `bucket` is `0-5`, `6-10` or `11+`.
 
 ## Tests
 
-- `npm test` — deterministic score maths, prediction locking, rate limiting, replay merge, moderation and route smoke tests. Live HTTP/WebSocket contract tests run when `TEST_BASE_URL` is set.
-- `npm run test:load --prefix backend` — connects 50 WebSocket clients to a running server and reports received-ball counts and delivery age. Run after configuring MongoDB and starting the app.
-- Last local run (MongoDB 8.0, no Gemini key): 15/15 tests passed with `TEST_BASE_URL`; 50 clients missed no balls. Not yet run on Atlas or Replit.
+```bash
+npm test                                   # unit tests; live tests are skipped
+TEST_BASE_URL=http://localhost:3000 npm test   # also HTTP and WebSocket tests
+npm run test:load --prefix backend         # 50 WebSocket clients
+npm run test:load --prefix backend -- wss://your-live-link
+```
 
-## Feature status / verification log
+In PowerShell, set the variable first: `$env:TEST_BASE_URL="http://localhost:3000"; npm test`.
 
-- [x] JavaScript-only backend and React/Vite/Tailwind frontend scaffold.
-- [x] Auth routes, bcrypt hashes, 12-hour JWTs, fan signup and admin seed.
-- [x] Fixed two-innings delivery generator, persisted sequence/position, serialized manual and timed delivery advancement.
-- [x] Scorecard calculations from persisted delivery rows; legal balls only for overs and run rate.
-- [x] WebSocket subscribe-before-replay design, sequence filtering, heartbeat and client reconnect.
-- [x] Predictions, unique per-user/over/loop index, over settlement scoring and leaderboard.
-- [x] Chat endpoint, per-user 5-per-10-second limit, local blocklist and AI moderation fallback.
-- [x] AI service centralizes model calls, quota guard, timeout, batched commentary and fact-grounded Ask Match fallback.
-- [x] Mobile-first UI, labels, keyboard-operable native controls, loading/empty/error/reconnect states.
-- [ ] Verify on Replit with Atlas.
-- [ ] Verify Gemini commentary, moderation and answers with a real `GEMINI_API_KEY`.
+Last local run (MongoDB 8.0, no Gemini key): 15 of 15 tests passed. In the 50-client run no client missed or repeated a ball, and the slowest delivery took 14 ms. This has not yet been measured on a deployed link.
+
+## Feature status
+
+| Requirement | Status |
+|---|---|
+| M1 Auth and roles | Done, tested locally |
+| M2 Live feed and scorecard | Done, tested locally |
+| M3 Realtime and replay | Done, tested locally |
+| M4 Predictions and leaderboard | Done, tested locally |
+| M5 Chat, rate limit, moderation | Rate limit and blocklist tested; AI moderation not tested with a real key |
+| M6 AI commentary and Ask the match | Template fallbacks tested; Gemini output not tested with a real key |
+| M7 Mobile UI and accessibility | Done, checked in Chrome at phone and desktop widths |
+| G1 Redis scaling | Not built |
+| G2 Innings summary | Not built |
+| Bonus (push, offline PWA, voice) | Not built |
 
 ## AI usage log
 
-All Gemini requests go through `backend/services/ai.js`. The configured model defaults to `gemini-3.5-flash-lite`. A MongoDB-backed shared quota counter allows at most 12 calls in a UTC minute bucket and 450 per UTC day, with an 8-second request timeout. Commentary for upcoming script balls is requested in the background, 20 at a time, and only AI text is saved; deliveries are saved and broadcast first. When AI is absent, limited, or errors, deterministic commentary/answer templates are used. Chat and user questions are passed as untrusted content. Ask Match facts are calculated by the server and generated answers are rejected if they contain a number absent from the fact payload.
+**AI inside the app.** Every Gemini call goes through `backend/services/ai.js`, limited to 12 calls a minute and 450 a day with an 8-second timeout.
+
+| Use | What is sent | Fallback |
+|---|---|---|
+| Commentary | Facts of up to 20 upcoming balls | Template line |
+| Chat moderation | The message text | Local blocklist only |
+| Ask the match | Server-computed facts and the question | Template answer or refusal |
+
+**AI used to build the project.** An AI coding assistant (Claude) was used to audit the code, fix backend issues, redesign the frontend, write tests and draft this documentation.
+
+## Project files
+
+**Backend**
+- `server.js`: starts the database, seed users, routes, WebSocket, simulator and cleanup.
+- `db/`: MongoDB connection and schemas.
+- `middleware/`: token and role checks, async error handling, unknown-match 404.
+- `routes/`: `auth.js`, `matches.js`, `social.js` (chat and ask), `admin.js`.
+- `services/score.js`: score maths, match facts and prediction points.
+- `services/predictions.js`: which over is open.
+- `services/ai.js`: Gemini calls, quota and timeout. `answers.js`: non-AI answers. `commentary.js`: cached and template lines.
+- `services/chatRateLimit.js`, `moderation.js`: message limit and blocklist.
+- `simulator/`: the scripted match and the 2.5-second ball loop.
+- `ws/`: replay, live fan-out and heartbeat.
+- `tests/`: unit tests, live tests and the 50-client script.
+
+**Frontend (`src/`)**
+- `main.jsx`, `index.css`: entry point and shared styles.
+- `pages/App.jsx`: layout and data loading.
+- `api/client.js`: requests and login storage.
+- `hooks/useMatchSocket.js`: WebSocket with auto-reconnect.
+- `components/`: scoreboard, chart, commentary, predictions, leaderboard, chat, ask, login and tabs. `stats.js` works out player figures.
 
 ## Data retention
 
-Every hour the server deletes `demo` balls and chat older than 6 hours (about 8,600 balls are kept). `MatchState` is kept, so `seq` and the script position continue after cleanup and restarts. Replay only reaches as far back as the kept window. Cached commentary is kept and reused.
-
-## Files
-
-**Backend**
-- `server.js`: starts the database, seed users, routes, WebSocket, simulator and hourly cleanup.
-- `db/connect.js`, `db/models.js`: MongoDB connection and schemas.
-- `middleware/auth.js`: checks the Bearer token and the admin role. `wrap.js`: catches async errors. `knownMatch.js`: 404 for unknown match ids.
-- `routes/auth.js`: signup and login. `matches.js`: match list, balls, predictions, leaderboard. `social.js`: chat and Ask the match. `admin.js`: manual simulate.
-- `services/score.js`: pure score maths, match facts and prediction points. `predictions.js`: which over is open. `answers.js`: non-AI answers and refusals.
-- `services/ai.js`: the only Gemini caller, with quota and timeout. `commentary.js`: cached and template commentary.
-- `services/chatRateLimit.js`, `moderation.js`: message limit and blocklist.
-- `simulator/matchScript.js`: the fixed T20 match. `simulator.js`: saves and broadcasts a ball every 2.5 seconds and settles predictions.
-- `ws/hub.js`: WebSocket replay, live fan-out and heartbeat. `replay.js`: ordering and de-duplication.
-- `tests/`: unit tests, live endpoint and WebSocket tests, and the 50-client script `ws-load.js`.
-
-**Frontend (`src/`)**
-- `main.jsx`: entry point and fonts. `index.css`: shared styles. `pages/App.jsx`: page layout and data loading.
-- `api/client.js`: fetch helper and login storage. `hooks/useMatchSocket.js`: WebSocket with auto-reconnect.
-- `components/`: one file per part of the screen (scoreboard, ball feed and dots, predictions, leaderboard, chat, ask, login dialog, phone tabs).
+Every hour, `demo` balls and chat older than 6 hours are deleted (about 8,600 balls are kept). The sequence number and script position are stored separately, so they continue after cleanup and restarts.
