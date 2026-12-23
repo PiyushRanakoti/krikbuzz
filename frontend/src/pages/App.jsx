@@ -6,55 +6,139 @@ import Predictions from '../components/Predictions';
 import Leaderboard from '../components/Leaderboard';
 import Chat from '../components/Chat';
 import AskMatch from '../components/AskMatch';
+import TabBar from '../components/TabBar';
 import useMatchSocket from '../hooks/useMatchSocket';
 import { api, getUser, logout } from '../api/client';
 
+const HISTORY = 40; // Balls to show on first load, instead of the whole match history.
+
+// Combine ball lists by seq. Live frames have no commentary, so keep any we already have.
+function mergeBalls(old, incoming) {
+  const bySeq = new Map(old.map(b => [b.seq, b]));
+  incoming.forEach(b => bySeq.set(b.seq, { ...bySeq.get(b.seq), ...b }));
+  return [...bySeq.values()].sort((a, b) => a.seq - b.seq).slice(-300);
+}
+
+// The over after the one in progress. The server has the final say on locking.
+function nextOver(latest) {
+  if (!latest) return { innings: 1, over: 0 };
+  if (latest.over === 19) return { innings: latest.innings === 1 ? 2 : 1, over: 0 };
+  return { innings: latest.innings, over: latest.over + 1 };
+}
+
 export default function App() {
-  const [user, setUser] = useState(getUser());
+  const [user, setUser] = useState(getUser);
+  const [auth, setAuth] = useState({ open: false, notice: '' });
+  const [tab, setTab] = useState('feed');
   const [match, setMatch] = useState(null); const [balls, setBalls] = useState([]);
-  const [messages, setMessages] = useState([]); const [leaderboard, setLeaderboard] = useState([]);
+  const [messages, setMessages] = useState([]); const [chatError, setChatError] = useState('');
+  const [leaderboard, setLeaderboard] = useState([]);
   const [loading, setLoading] = useState(true); const [error, setError] = useState('');
-  const lastSeq = useRef(0);
+  const [ready, setReady] = useState(false);
+  const lastSeq = useRef(0); // Resume point for the socket; only the first load and live frames move it.
+
+  // Score, commentary and leaderboard come from the API.
+  const refresh = useCallback(async () => {
+    try {
+      const [matches, board] = await Promise.all([api('/api/matches'), api('/api/matches/demo/leaderboard')]);
+      const current = matches[0] || null;
+      setMatch(current);
+      setBalls(old => mergeBalls(old, current?.recentBalls || []));
+      setLeaderboard(board.leaderboard || []);
+      setError('');
+      return current;
+    } catch (err) { setError(err.message); return null; }
+    finally { setLoading(false); }
+  }, []);
+
+  // First load: fetch a short history, then open the socket from where it ends.
+  const start = useCallback(async () => {
+    const current = await refresh();
+    if (!current) return;
+    try {
+      const data = await api(`/api/matches/demo/balls?since=${Math.max(0, current.latestSeq - HISTORY)}`);
+      lastSeq.current = data.balls.length ? data.balls[data.balls.length - 1].seq : current.latestSeq;
+      setBalls(old => mergeBalls(old, data.balls));
+      setReady(true);
+    } catch (err) { setError(err.message); }
+  }, [refresh]);
+
+  useEffect(() => { start(); }, [start]);
+  useEffect(() => {
+    const timer = setInterval(ready ? refresh : start, 5000);
+    return () => clearInterval(timer);
+  }, [ready, refresh, start]);
+
+  useEffect(() => {
+    // Merge with anything the socket delivered while history was loading.
+    api('/api/matches/demo/chat')
+      .then(data => setMessages(live => [...data.messages, ...live.filter(m => !data.messages.some(x => x.id === m.id))]))
+      .catch(err => setChatError(err.message));
+  }, []);
+
+  useEffect(() => {
+    const expired = () => { setUser(null); setAuth({ open: true, notice: 'Your session expired. Please log in again.' }); };
+    window.addEventListener('session-expired', expired);
+    return () => window.removeEventListener('session-expired', expired);
+  }, []);
+
   const onBall = useCallback(ball => {
     if (ball.seq <= lastSeq.current) return;
     lastSeq.current = ball.seq;
-    setBalls(old => [...old, ball].slice(-300));
-    setMatch(old => old ? { ...old, latestSeq: ball.seq, loop: ball.loop } : old);
-  }, []);
+    setBalls(old => mergeBalls(old, [ball]));
+    refresh(); // Update the score to this ball straight away.
+  }, [refresh]);
   const onChat = useCallback(message => setMessages(old => old.some(m => m.id === message.id) ? old : [...old, message]), []);
-  const connection = useMatchSocket('demo', onBall, onChat, lastSeq);
-  const refresh = useCallback(async () => {
-    try {
-      const [matches, ballData, board] = await Promise.all([api('/api/matches'), api(`/api/matches/demo/balls?since=${lastSeq.current}`), api('/api/matches/demo/leaderboard')]);
-      setMatch(matches[0] || null); setBalls(old => {
-        const map = new Map(old.map(b => [b.seq, b]));
-        (matches[0]?.recentBalls || []).forEach(b => map.set(b.seq, b));
-        ballData.balls.forEach(b => map.set(b.seq, b));
-        const all = [...map.values()].sort((a, b) => a.seq - b.seq).slice(-300);
-        if (all.length) lastSeq.current = Math.max(lastSeq.current, all[all.length - 1].seq);
-        return all;
-      }); setLeaderboard(board.leaderboard || []); setError('');
-    } catch (err) { setError(err.message); }
-    finally { setLoading(false); }
-  }, []);
-  useEffect(() => { refresh(); const timer = setInterval(refresh, 2500); return () => clearInterval(timer); }, [refresh]);
-  useEffect(() => {
-    api('/api/matches/demo/chat').then(data => setMessages(data.messages || [])).catch(() => {});
-  }, []);
+  const connection = useMatchSocket('demo', ready, onBall, onChat, lastSeq);
+
+  const openLogin = () => setAuth({ open: true, notice: '' });
+  const closeLogin = useCallback(() => setAuth({ open: false, notice: '' }), []);
   const latest = balls[balls.length - 1];
-  const target = latest ? (latest.innings === 1 && latest.over === 19 ? { innings: 2, over: 0 } : latest.innings === 2 && latest.over === 19 ? { innings: 1, over: 0 } : { innings: latest.innings, over: latest.over + 1 }) : { innings: 1, over: 0 };
-  return <main className="mx-auto max-w-5xl p-3 sm:p-5">
-    <header className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-slate-900 p-4 text-white">
-      <div><h1 className="text-2xl font-bold">Krikbuzz Live</h1><p className="text-xs text-slate-300">Real-time cricket match centre</p></div>
-      <div className="flex items-center gap-3 text-sm"><span aria-live="polite">{connection === 'live' ? '● Connected' : '◌ Reconnecting'}</span>{user ? <><span>{user.name}</span><button className="underline" onClick={() => { logout(); setUser(null); }}>Log out</button></> : null}</div>
-    </header>
-    {error && <p role="alert" className="mb-3 rounded bg-red-100 p-3 text-sm text-red-800">{error}</p>}
-    <div className="grid gap-3 md:grid-cols-2">
-      <div className="space-y-3"><Scoreboard match={match} /><BallFeed balls={balls} loading={loading} /><AskMatch /></div>
-      <div className="space-y-3"><Predictions target={target} user={user} /><Leaderboard rows={leaderboard} /><Chat user={user} messages={messages} setMessages={setMessages} />
-        {!user && <AuthPanel onLogin={setUser} />}
-      </div>
+  const show = (...ids) => (ids.includes(tab) ? 'block' : 'hidden lg:block'); // Panels stay mounted so state survives tab changes.
+
+  return (
+    <div className="pb-24 lg:pb-8">
+      <header className="on-dark bg-pitch text-white">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-3 py-2">
+          <div>
+            <h1 className="font-score text-2xl font-bold leading-tight">Krikbuzz <span className="text-rope">Live</span></h1>
+            <p className="flex items-center gap-1.5 text-xs text-white/75" role="status">
+              <span className={`h-2 w-2 rounded-full ${connection === 'live' ? 'bg-rope' : 'animate-pulse bg-amber-400'}`} aria-hidden="true" />
+              {connection === 'live' ? 'Connected' : connection === 'connecting' ? 'Connecting' : 'Reconnecting'}
+            </p>
+          </div>
+          {user
+            ? <div className="flex min-w-0 items-center gap-2 text-sm"><span className="truncate">{user.name}</span><button type="button" className="min-h-[44px] shrink-0 underline" onClick={() => { logout(); setUser(null); }}>Log out</button></div>
+            : <button type="button" className="min-h-[44px] rounded-xl bg-rope px-4 font-semibold text-pitch" onClick={openLogin}>Log in</button>}
+        </div>
+      </header>
+
+      <main className="mx-auto max-w-6xl p-3">
+        {connection === 'reconnecting' && <p className="mb-3 rounded-xl bg-amber-100 p-3" role="status">Connection lost. Reconnecting, and missed balls will be filled in.</p>}
+        {error && (
+          <div role="alert" className="mb-3 flex items-center justify-between gap-3 rounded-xl bg-red-100 p-3 text-leather">
+            <span>Could not load the match: {error}</span>
+            <button type="button" className="btn shrink-0" onClick={ready ? refresh : start}>Retry</button>
+          </div>
+        )}
+        <div className="grid items-start gap-3 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+          <div className="space-y-3">
+            <Scoreboard match={match} balls={balls} compact={tab !== 'feed'} />
+            <div className={show('feed')}><BallFeed balls={balls} loading={loading} /></div>
+          </div>
+          <div className="space-y-3">
+            <div className={`${show('predict')} space-y-3`}>
+              <Predictions target={ready ? nextOver(latest) : null} user={user} onLogin={openLogin} />
+              <Leaderboard rows={leaderboard} user={user} loading={loading} />
+            </div>
+            <div className={show('chat')}><Chat user={user} messages={messages} setMessages={setMessages} loadError={chatError} onLogin={openLogin} visible={tab === 'chat'} /></div>
+            <div className={show('ask')}><AskMatch /></div>
+          </div>
+        </div>
+      </main>
+
+      <TabBar tab={tab} onChange={setTab} />
+      <AuthPanel open={auth.open} notice={auth.notice} onClose={closeLogin} onLogin={u => { setUser(u); closeLogin(); }} />
     </div>
-    <footer className="py-5 text-center text-xs text-gray-500">{loading ? 'Loading match data…' : 'Match data updates automatically.'}</footer>
-  </main>;
+  );
 }

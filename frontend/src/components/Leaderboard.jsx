@@ -1,6 +1,18 @@
-export default function Leaderboard({ rows }) {
-  return <section className="rounded-lg bg-white p-4 shadow-sm">
-    <h2 className="mb-3 font-bold">Leaderboard</h2>
-    {!rows.length ? <p className="text-sm text-gray-500">No scored predictions yet.</p> : <ol className="space-y-2">{rows.map((row, i) => <li key={row._id} className="flex justify-between text-sm"><span>{i + 1}. {row.name}</span><strong>{row.points} pts</strong></li>)}</ol>}
-  </section>;
+export default function Leaderboard({ rows, user, loading }) {
+  return (
+    <section className="panel">
+      <h2 className="panel-title mb-2">Leaderboard</h2>
+      {!rows.length ? <p className="py-2 text-muted">{loading ? 'Loading leaderboard…' : 'No predictions yet. Be the first on the board.'}</p> : (
+        <ol>
+          {rows.map((row, i) => (
+            <li key={row._id} className={`flex items-center gap-3 rounded-lg px-2 py-2 ${row._id === user?.id ? 'bg-rope/40 font-semibold' : ''}`}>
+              <span className="w-6 font-score text-lg font-bold text-muted">{i + 1}</span>
+              <span className="min-w-0 flex-1 truncate">{row.name}{row._id === user?.id ? ' (you)' : ''}</span>
+              <span className="font-score text-xl font-bold tabular-nums">{row.points} pts</span>
+            </li>
+          ))}
+        </ol>
+      )}
+    </section>
+  );
 }

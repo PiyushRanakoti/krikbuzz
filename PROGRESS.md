@@ -26,3 +26,20 @@
 2. Run `npm run install:all`, `npm test`, `npm run build`, then `npm start` in Replit.
 3. Set `TEST_BASE_URL` to the running app URL and run `npm test --prefix backend` for live HTTP/WebSocket contract tests.
 4. Run `npm run test:load --prefix backend` and verify score progression, prediction locking/settlement, chat 429/422, AI fallback and replay after reconnect.
+
+## Audit and UI redesign (23 Dec 2026)
+Run locally against MongoDB 8.0 (single-node replica set), no Gemini key.
+- Passed: `npm test` with TEST_BASE_URL (11/11); 50 WebSocket clients, 0 missed/duplicate/out-of-order balls; prediction save, duplicate and locked-over rejection, scoring; replay and seq after restart; chat 429; frontend build; UI in Chrome at 360px and 1280px.
+- Redesigned frontend: green theme, bottom tabs on phones, login sheet, short history on first load, Vite proxy now defaults to port 3000.
+
+### Open issues (not fixed)
+- Database is MongoDB; the assignment requires PostgreSQL.
+- `POST /api/auth/login` with a numeric password crashes the server; async routes lack error handling.
+- Match script: bowlers come from the batting side, same batter at both ends, dismissed batters return, same bowler in consecutive overs.
+- Ball records drop `nonStriker`; WebSocket balls carry no commentary.
+- Signup accepts invalid emails; unknown match ids and unknown /api routes return 200.
+- Ask the match returns only a score summary without a Gemini key, and does not refuse unrelated questions.
+- Template commentary is saved permanently, so AI never replaces it.
+- 30-day retention keeps about 1 million balls.
+- Tests for several endpoints and behaviours are shallow or missing; per-file explanation is missing.
+- Gemini calls never exercised.

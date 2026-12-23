@@ -1,5 +1,22 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
-body { margin: 0; background: #f3f4f6; color: #111827; font-family: Arial, sans-serif; }
-button, input { font: inherit; }
+
+body { @apply bg-mint font-sans text-ink antialiased; }
+
+@layer base {
+  :focus-visible { outline: 3px solid #14693f; outline-offset: 2px; }
+  .on-dark :focus-visible { outline-color: #c8f169; }
+}
+
+@layer components {
+  .panel { @apply rounded-2xl border border-line bg-white p-4; }
+  .panel-title { @apply font-score text-2xl font-bold leading-none text-pitch; }
+  /* 16px text stops iOS zooming in on focus; 44px height is a comfortable touch target. */
+  .field { @apply min-h-[44px] w-full min-w-0 rounded-xl border border-line bg-white px-3 text-base; }
+  .btn { @apply min-h-[44px] rounded-xl bg-field px-4 font-semibold text-white hover:bg-pitch disabled:cursor-not-allowed disabled:opacity-50; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+}
