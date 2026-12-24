@@ -6,6 +6,15 @@ const EXAMPLES = ['What is the score?', 'Who has scored the most runs?', 'Who ha
 // Speech recognition is built into some browsers only; the microphone is hidden elsewhere.
 const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
 
+const VOICE_ERRORS = {
+  'not-allowed': 'Allow microphone access for this site, then try again.',
+  'service-not-allowed': 'Voice input is turned off on this device. Turn on dictation, or type your question.',
+  'audio-capture': 'No microphone was found.',
+  'no-speech': 'No speech was heard. Tap the microphone and start speaking straight away.',
+  network: 'This browser could not reach its speech service. Try Google Chrome, or type your question.',
+  'language-not-supported': 'This browser does not support voice input here. Type your question instead.'
+};
+
 function speak(text) {
   if (!window.speechSynthesis) return;
   window.speechSynthesis.cancel();
@@ -20,7 +29,7 @@ export default function AskMatch() {
     const recognition = new Recognition();
     recognition.lang = 'en-IN';
     recognition.onresult = event => ask(event.results[0][0].transcript.slice(0, 500), true);
-    recognition.onerror = event => setError(event.error === 'not-allowed' ? 'Allow microphone access to ask by voice.' : 'Did not catch that. Try again or type your question.');
+    recognition.onerror = event => setError(VOICE_ERRORS[event.error] || `Voice input failed (${event.error}). Type your question instead.`);
     recognition.onend = () => setListening(false);
     window.speechSynthesis?.cancel();
     setError(''); setListening(true);
