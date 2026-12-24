@@ -47,7 +47,7 @@ function attachWebSocket(server) {
     clients.get(matchId).add(client); // Subscribe before reading history to close the replay/live race.
     try {
       let cursor = since;
-      while (true) {
+      while (ws.readyState === 1) { // Stop reading history if the fan has left.
         const batch = await Ball.find({ matchId, seq: { $gt: cursor } }).sort({ seq: 1 }).limit(500).lean();
         if (!batch.length) break;
         for (const ball of await withCommentary(matchId, batch)) {

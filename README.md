@@ -4,7 +4,7 @@ A mobile-first, real-time cricket match centre: live scoreboard, ball-by-ball co
 
 A built-in simulator plays a fixed, scripted T20 match (match id `demo`), one ball every 2.5 seconds, looping forever. No external cricket data is used.
 
-**Live app:** https://krikbuzz-three.vercel.app
+**Live app:** https://krikbuzz-ai.vercel.app
 
 **API and WebSocket:** https://krikbuzz-jsli.onrender.com ([health check](https://krikbuzz-jsli.onrender.com/api/health))
 

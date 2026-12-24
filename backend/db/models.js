@@ -17,6 +17,7 @@ const ballSchema = new Schema({
   createdAt: { type: Date, default: Date.now }
 });
 ballSchema.index({ matchId: 1, seq: 1 }, { unique: true });
+ballSchema.index({ matchId: 1, loop: 1, seq: 1 }); // The current match, without scanning older ones.
 
 const stateSchema = new Schema({
   summary: Object, scriptVersion: Number, // Latest innings summary.
