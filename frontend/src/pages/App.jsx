@@ -12,6 +12,7 @@ import HeaderControls from '../components/HeaderControls';
 import { playSound, unlockSound } from '../api/sound';
 import InningsSummary from '../components/InningsSummary';
 import { loadScorecard, saveScorecard } from '../api/offline';
+import AdminControls from '../components/AdminControls';
 import OverChart from '../components/OverChart';
 import useMatchSocket from '../hooks/useMatchSocket';
 import { api, getUser, logout } from '../api/client';
@@ -46,6 +47,7 @@ export default function App() {
   const [leaderboard, setLeaderboard] = useState([]);
   const [loading, setLoading] = useState(true); const [error, setError] = useState('');
   const [ready, setReady] = useState(false);
+  const [slow, setSlow] = useState(false); // The first request is taking a while.
   const lastSeq = useRef(0); // Resume point for the socket; only the first load and live frames move it.
 
   // Score, commentary and leaderboard come from the API.
@@ -75,6 +77,11 @@ export default function App() {
   }, [refresh]);
 
   useEffect(() => { start(); }, [start]);
+  useEffect(() => {
+    if (!loading) { setSlow(false); return undefined; }
+    const timer = setTimeout(() => setSlow(true), 4000);
+    return () => clearTimeout(timer);
+  }, [loading]);
   useEffect(() => {
     const timer = setInterval(ready ? refresh : start, 5000);
     return () => clearInterval(timer);
@@ -170,6 +177,8 @@ export default function App() {
       <main className="relative -mt-6 rounded-t-3xl bg-mint pt-3">
         <div className="mx-auto max-w-6xl px-3">
           {connection === 'reconnecting' && <p className="mb-3 rounded-xl bg-amber-100 p-3 text-slate-900" role="status">Connection lost. Reconnecting, and missed balls will be filled in.</p>}
+          {slow && <p className="mb-3 rounded-xl bg-amber-100 p-3 text-slate-900" role="status">The server is waking up. This can take up to a minute on the first visit.</p>}
+          {user?.role === 'admin' && <AdminControls />}
           {error && (
             <div role="alert" className="mb-3 flex items-center justify-between gap-3 rounded-xl bg-red-100 p-3 text-leather">
               <span>{match && saved ? `Offline. Showing the last saved score (${new Date(saved.savedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}).` : `Could not load the match: ${error}`}</span>

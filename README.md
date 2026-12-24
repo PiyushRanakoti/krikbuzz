@@ -142,7 +142,21 @@ npm run test:load --prefix backend -- wss://krikbuzz-jsli.onrender.com
 
 In PowerShell, set the variable first: `$env:TEST_BASE_URL="http://localhost:3000"; npm test`.
 
-Last local run (MongoDB 8.0, no Gemini key): 15 of 15 tests passed. In the 50-client run no client missed or repeated a ball, and the slowest delivery took 14 ms. This has not yet been measured on a deployed link.
+Last local run (MongoDB 8.0, no Gemini key): 15 of 15 tests passed. In the 50-client run no client missed or repeated a ball, and the slowest delivery took 9 ms. This has not yet been measured on a deployed link.
+
+## Walkthrough answers
+
+### How does a reconnecting fan get the missed balls?
+
+Every ball has an increasing `seq`. The client remembers the last one and reconnects with `/ws?matchId=demo&since=<seq>`, waiting 1 second and doubling up to 10. The server adds the socket to the live list **before** reading history, so balls bowled during the replay are queued, not lost. It sends saved balls in batches of 500, then the queued ones, skipping any already sent. Balls older than 6 hours are deleted and cannot be replayed.
+
+### How is the AI stopped from inventing stats?
+
+For "Ask the match", the server computes the facts from stored balls and Gemini only words the answer. Every number in the reply must also appear in those facts, otherwise a template answer built from the same facts is used. Questions the data cannot answer are refused. The limit of this check: it confirms each number exists in the facts, not that it is attached to the right player. Commentary is written from that ball's own fields only.
+
+### What breaks first at 100,000 fans?
+
+Polling: every client requests the match list and leaderboard every 5 seconds, about 20,000 requests a second for each. Next is one process sending every ball to every socket. The fixes are to cache or push that data, then run several WebSocket servers linked by Redis pub/sub, with one of them producing balls. This is reasoning from the design, not a measurement. See [ARCHITECTURE.md](ARCHITECTURE.md#9-what-breaks-first-at-100000-fans).
 
 ## Feature status
 
@@ -159,7 +173,7 @@ Last local run (MongoDB 8.0, no Gemini key): 15 of 15 tests passed. In the 50-cl
 | G2 Innings summary | Done; computed highlights tested locally, AI rewording not tested |
 | Bonus: offline scorecard (PWA) | Done, tested locally in Chrome |
 | Bonus: wicket push notifications | Built; delivery to a real device not yet confirmed |
-| Bonus: voice | Not built |
+| Bonus: voice Ask the match | Built; tested with simulated speech input, not a real microphone. Needs a browser with speech recognition |
 
 ## AI usage log
 
