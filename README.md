@@ -142,7 +142,9 @@ npm run test:load --prefix backend -- wss://krikbuzz-1-9odb.onrender.com
 
 In PowerShell, set the variable first: `$env:TEST_BASE_URL="http://localhost:3000"; npm test`.
 
-Last local run (MongoDB 8.0, no Gemini key): 15 of 15 tests passed. In the 50-client run no client missed or repeated a ball, and the slowest delivery took 9 ms. This has not yet been measured on a deployed link.
+Last local run (MongoDB 8.0, no Gemini key): 15 of 15 tests passed. In the 50-client run no client missed or repeated a ball, and the slowest delivery took 9 ms.
+
+**Live link, 25 December 2026** (50 WebSocket clients run from India against the Render server in Singapore, with MongoDB Atlas in Mumbai): all 50 connected and each received all 6 balls bowled during the run, with none missed, repeated or out of order. Delivery time, from saving a ball to receiving it and corrected for clock difference, averaged 268 ms; 95th percentile 312 ms, slowest 529 ms. This is one short run, and the script does not test reconnecting.
 
 ## Walkthrough answers
 
