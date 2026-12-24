@@ -71,7 +71,7 @@ async function addNextDelivery() {
 
     // Persist first, then broadcast. Only saved lines are read here; the AI is never awaited.
     const [line] = await withCommentary(MATCH_ID, [ball.toObject()]);
-    broadcastBall(MATCH_ID, { type: 'ball', ...line });
+    broadcastBall(MATCH_ID, { type: 'ball', ...line, sentAt: Date.now() });
     if (ball.wicket) notifyWicket(ball).catch(err => console.warn('Wicket alert failed:', err.message));
     if (ball.seq % 10 === 0) prepare(savedState.position);
     if (ball.legal && ball.ball === 6) await settleOver(ball.innings, ball.over, ball.loop);

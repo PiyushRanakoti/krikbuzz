@@ -33,6 +33,7 @@ async function main() {
   app.use(cors());
   app.use(express.json({ limit: '32kb' }));
   app.get('/api/health', (_req, res) => res.json({ status: 'ok' }));
+  app.get('/api/time', (_req, res) => res.json({ now: Date.now() })); // For measuring delivery delay.
   app.use('/api/auth', authRoutes);
   app.use('/api/matches', matchRoutes);
   app.use('/api/matches', socialRoutes);
