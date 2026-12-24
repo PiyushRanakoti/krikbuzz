@@ -11,7 +11,7 @@ export default function BallFeed({ balls, loading }) {
       {!loading && !balls.length && <p className="py-4 text-muted">No deliveries yet. The first ball will appear here.</p>}
       {overs.map(over => (
         <div key={over.over}>
-          <h3 className="-mx-4 flex justify-between bg-mint px-4 py-1.5 text-sm font-semibold text-pitch">
+          <h3 className="-mx-4 flex justify-between bg-mint px-4 py-1.5 text-sm font-semibold text-heading">
             <span>Over {over.over + 1}</span>
             <span>{over.runs} run{over.runs === 1 ? '' : 's'}{over.wickets ? `, ${over.wickets} wicket` : ''}</span>
           </h3>

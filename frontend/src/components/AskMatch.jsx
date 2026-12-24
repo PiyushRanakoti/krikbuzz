@@ -27,7 +27,7 @@ export default function AskMatch() {
       </form>
       <div className="mt-3 flex flex-wrap gap-2">
         {EXAMPLES.map(example => (
-          <button key={example} type="button" disabled={busy} onClick={() => ask(example)} className="min-h-[40px] rounded-full border border-line px-3 text-sm text-field hover:bg-mint">{example}</button>
+          <button key={example} type="button" disabled={busy} onClick={() => ask(example)} className="min-h-[40px] rounded-full border border-line px-3 text-sm text-accent hover:bg-mint">{example}</button>
         ))}
       </div>
       <div aria-live="polite">{answer && <p className="mt-3 rounded-xl bg-mint p-3">{answer}</p>}</div>

@@ -29,9 +29,9 @@ export default function Chat({ user, messages, setMessages, loadError, onLogin, 
           const mine = m.name === user?.name;
           return (
             <div key={m.id} className={`flex items-end gap-2 ${mine ? 'flex-row-reverse' : ''}`}>
-              <span aria-hidden="true" className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-mint text-xs font-semibold text-pitch">{initials(m.name)}</span>
+              <span aria-hidden="true" className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-mint text-xs font-semibold text-heading">{initials(m.name)}</span>
               <p className={`max-w-[78%] break-words rounded-2xl px-3 py-2 ${mine ? 'rounded-br-sm bg-field text-white' : 'rounded-bl-sm bg-mint'}`}>
-                <span className={`block text-xs font-semibold ${mine ? 'text-rope' : 'text-field'}`}>{m.name}</span>{m.text}
+                <span className={`block text-xs font-semibold ${mine ? 'text-rope' : 'text-accent'}`}>{m.name}</span>{m.text}
               </p>
             </div>
           );

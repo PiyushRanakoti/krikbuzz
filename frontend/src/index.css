@@ -4,23 +4,29 @@
 
 body { @apply bg-mint font-sans text-ink antialiased; }
 
+:root { --card: 255 255 255; --mint: 238 245 239; --ink: 16 35 26; --muted: 80 99 88; --line: 213 227 216; --heading: 11 61 46; --accent: 20 105 63; }
+.dark { --card: 18 36 29; --mint: 9 22 17; --ink: 232 243 236; --muted: 157 180 166; --line: 40 68 55; --heading: 198 255 61; --accent: 140 224 140; color-scheme: dark; }
+.dark .text-leather { color: #ff8f85; }
+.dark .bg-red-100 { background: #3d1512; }
+
 @layer base {
   :focus-visible { outline: 3px solid #14693f; outline-offset: 2px; }
   .on-dark :focus-visible { outline-color: #c8f169; }
 }
 
 @layer components {
-  .panel { @apply overflow-hidden rounded-3xl bg-white p-4 shadow-[0_1px_2px_rgba(11,61,46,0.08),0_8px_24px_-16px_rgba(11,61,46,0.35)]; }
+  .panel { @apply overflow-hidden rounded-3xl bg-card p-4 shadow-[0_1px_2px_rgba(11,61,46,0.08),0_8px_24px_-16px_rgba(11,61,46,0.35)]; }
   /* Floodlit outfield: lime and gold lights over mowing stripes. */
-  .stadium { background: radial-gradient(ellipse at 15% -10%, rgba(198, 255, 61, 0.38), transparent 55%), radial-gradient(ellipse at 95% 0%, rgba(255, 201, 51, 0.3), transparent 50%), repeating-linear-gradient(105deg, rgba(255, 255, 255, 0.035) 0 46px, transparent 46px 92px), #07402c; }
+  .stadium { overflow-x: clip; background: radial-gradient(ellipse at 15% -10%, rgba(198, 255, 61, 0.38), transparent 55%), radial-gradient(ellipse at 95% 0%, rgba(255, 201, 51, 0.3), transparent 50%), repeating-linear-gradient(105deg, rgba(255, 255, 255, 0.035) 0 46px, transparent 46px 92px), #07402c; }
   .strip { display: inline-block; padding: 2px 18px 2px 8px; clip-path: polygon(0 0, 100% 0, calc(100% - 12px) 100%, 0 100%); }
+  .pop { animation: pop 0.3s ease-out; }
   .roll { animation: roll 0.35s ease-out; }
   .chase { background: linear-gradient(90deg, #ffc933, #c6ff3d); transition: width 0.5s ease-out; }
   .float-up { position: absolute; bottom: 100%; pointer-events: none; font-size: 2rem; animation: float 1.6s ease-out forwards; }
 
-  .panel-title { @apply font-score text-2xl font-bold leading-none text-pitch; }
+  .panel-title { @apply font-score text-2xl font-bold leading-none text-heading; }
   /* 16px text stops iOS zooming in on focus; 44px height is a comfortable touch target. */
-  .field { @apply min-h-[44px] w-full min-w-0 rounded-xl border border-line bg-white px-3 text-base; }
+  .field { @apply min-h-[44px] w-full min-w-0 rounded-xl border border-line bg-card px-3 text-base; }
   .btn { @apply min-h-[44px] rounded-xl bg-field px-4 font-semibold text-white hover:bg-pitch disabled:cursor-not-allowed disabled:opacity-50; }
 }
 
@@ -36,6 +42,7 @@ body { @apply bg-mint font-sans text-ink antialiased; }
 .burst-word { grid-area: 1 / 1; animation: slam 0.45s cubic-bezier(0.2, 1.6, 0.4, 1); text-shadow: 0 6px 24px rgba(0, 0, 0, 0.45); }
 .confetti { position: absolute; left: 50%; top: 50%; width: 10px; height: 16px; border-radius: 2px; animation: fly 1.3s cubic-bezier(0.15, 0.8, 0.3, 1) forwards; }
 
+@keyframes pop { from { opacity: 0; transform: scale(0.6); } }
 @keyframes roll { from { opacity: 0; transform: translateY(60%); } }
 @keyframes float { from { opacity: 1; transform: translateY(0) scale(0.8); } to { opacity: 0; transform: translateY(-140px) scale(1.4) rotate(12deg); } }
 @keyframes slam { from { opacity: 0; transform: scale(2.2) rotate(-6deg); } }

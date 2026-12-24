@@ -217,6 +217,10 @@ After the last ball of an innings, the server computes three highlights (top bat
 
 A service worker caches the app files, and the app keeps the last match data in the browser's local storage. Without a network it shows that saved score, marked as offline.
 
+### Wicket notifications
+
+After a wicket is broadcast, the server sends a Web Push message to every subscribed browser in batches of 100, without delaying the next ball. Only known push services are accepted as addresses, expired subscriptions are deleted, and there is a cap of 5,000. At 100,000 fans this would move to a queue with separate workers.
+
 ## 7. Security
 
 - Passwords are hashed with bcrypt (cost 12).

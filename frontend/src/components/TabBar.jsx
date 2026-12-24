@@ -8,13 +8,13 @@ const TABS = [
 // Bottom navigation on phones; hidden on wide screens, where every panel is visible.
 export default function TabBar({ tab, onChange }) {
   return (
-    <nav aria-label="Match sections" className="fixed inset-x-0 bottom-0 z-10 grid grid-cols-4 border-t border-line bg-white/95 px-2 pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] backdrop-blur lg:hidden">
+    <nav aria-label="Match sections" className="fixed inset-x-0 bottom-0 z-10 grid grid-cols-4 border-t border-line bg-card/95 px-2 pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] backdrop-blur lg:hidden">
       {TABS.map(([id, label, path]) => {
         const active = tab === id;
         return (
           <button key={id} type="button" aria-current={active ? 'page' : undefined} onClick={() => onChange(id)}
-            className={`flex min-h-[52px] flex-col items-center justify-center gap-0.5 text-xs font-semibold ${active ? 'text-pitch' : 'text-muted'}`}>
-            <span className={`rounded-full px-4 py-0.5 ${active ? 'bg-rope' : ''}`}>
+            className={`flex min-h-[52px] flex-col items-center justify-center gap-0.5 text-xs font-semibold ${active ? 'text-heading' : 'text-muted'}`}>
+            <span className={`rounded-full px-4 py-0.5 ${active ? 'bg-rope text-pitch' : ''}`}>
               <svg aria-hidden="true" viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d={path} /></svg>
             </span>
             {label}

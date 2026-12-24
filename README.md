@@ -97,6 +97,10 @@ When an innings ends, three highlights are computed from the stored balls and sh
 
 The app can be added to a phone's home screen. Without a network it opens and shows the last scorecard saved on that device.
 
+## Alerts, sound and theme
+
+The header buttons switch sound effects, wicket notifications and the dark theme. Sounds start after the first tap, as browsers require. Notifications use Web Push; the signing keys are created on first start and stored in the database. On iPhone, add the app to the home screen before turning them on.
+
 ## Test logins
 
 | Role | Email | Password |
@@ -111,6 +115,8 @@ These apply when the values in `.env.example` are kept. Accounts are created onl
 | Method and path | Auth | Body or query | Result |
 |---|---|---|---|
 | `GET /api/health` | None | | `{ "status": "ok" }` |
+| `GET /api/push/key` | None | | `{publicKey}` |
+| `POST /api/push/subscribe`, `/unsubscribe` | None | `{subscription}` or `{endpoint}` | Turns wicket alerts on or off |
 | `POST /api/auth/signup` | None | `{email, password, name}` | `{token, user}` |
 | `POST /api/auth/login` | None | `{email, password}` | `{token, user}` |
 | `GET /api/matches` | None | | Match list with scores |
@@ -152,7 +158,8 @@ Last local run (MongoDB 8.0, no Gemini key): 15 of 15 tests passed. In the 50-cl
 | G1 Redis scaling | Not built |
 | G2 Innings summary | Done; computed highlights tested locally, AI rewording not tested |
 | Bonus: offline scorecard (PWA) | Done, tested locally in Chrome |
-| Bonus: push notifications, voice | Not built |
+| Bonus: wicket push notifications | Built; delivery to a real device not yet confirmed |
+| Bonus: voice | Not built |
 
 ## AI usage log
 

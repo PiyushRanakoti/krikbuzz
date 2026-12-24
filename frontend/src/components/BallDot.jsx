@@ -9,7 +9,7 @@ export function ballLabel(ball) {
 
 export default function BallDot({ ball, onDark }) {
   let colour = onDark ? 'bg-white/10 text-white ring-1 ring-white/20' : 'bg-mint text-ink';
-  if (ball.extraType) colour = 'bg-amber-300 text-ink';
+  if (ball.extraType) colour = 'bg-amber-300 text-slate-900';
   if (ball.batRuns === 4) colour = onDark ? 'bg-white text-pitch' : 'bg-field text-white';
   if (ball.batRuns === 6) colour = 'bg-rope text-pitch';
   if (ball.wicket) colour = 'bg-leather text-white';

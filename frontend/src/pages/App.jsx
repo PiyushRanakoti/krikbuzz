@@ -8,6 +8,8 @@ import Chat from '../components/Chat';
 import AskMatch from '../components/AskMatch';
 import TabBar from '../components/TabBar';
 import Burst from '../components/Burst';
+import HeaderControls from '../components/HeaderControls';
+import { playSound, unlockSound } from '../api/sound';
 import InningsSummary from '../components/InningsSummary';
 import { loadScorecard, saveScorecard } from '../api/offline';
 import OverChart from '../components/OverChart';
@@ -37,6 +39,7 @@ export default function App() {
   const [saved] = useState(loadScorecard); // Last scorecard, shown while offline.
   const [match, setMatch] = useState(saved?.match || null); const [balls, setBalls] = useState(saved?.balls || []);
   const [dismissed, setDismissed] = useState('');
+  const [notice, setNotice] = useState(''); // Short message from the header buttons.
   const [burst, setBurst] = useState(null); // Full-screen moment, cleared after a short time.
   const points = useRef({ user: null, value: null });
   const [messages, setMessages] = useState([]); const [chatError, setChatError] = useState('');
@@ -96,6 +99,9 @@ export default function App() {
     setBalls(old => mergeBalls(old, [ball]));
     // The score updates from the ball itself. Only a finished over needs a request, for the new leaderboard.
     if (ball.legal && ball.ball === 6) setTimeout(refresh, 800);
+    if (ball.wicket) playSound('wicket');
+    else if (ball.batRuns === 6) playSound('six');
+    else if (ball.batRuns === 4) playSound('four');
     if (ball.wicket) setBurst({ id: ball.seq, kind: 'wicket', title: 'Wicket!', text: `${ball.batter} is out` });
     else if (ball.batRuns === 4 || ball.batRuns === 6) setBurst({ id: ball.seq, kind: 'boundary', title: ball.batRuns === 6 ? 'Six!' : 'Four!', text: ball.batter });
   }, [refresh]);
@@ -120,6 +126,17 @@ export default function App() {
     }
   }, [leaderboard, loading, user]);
 
+  useEffect(() => {
+    window.addEventListener('pointerdown', unlockSound);
+    window.addEventListener('keydown', unlockSound);
+    return () => { window.removeEventListener('pointerdown', unlockSound); window.removeEventListener('keydown', unlockSound); };
+  }, []);
+  useEffect(() => {
+    if (!notice) return undefined;
+    const timer = setTimeout(() => setNotice(''), 5000);
+    return () => clearTimeout(timer);
+  }, [notice]);
+
   const openLogin = () => setAuth({ open: true, notice: '' });
   const closeLogin = useCallback(() => setAuth({ open: false, notice: '' }), []);
   const latest = balls[balls.length - 1];
@@ -129,18 +146,22 @@ export default function App() {
     <div className="pb-24 lg:pb-10">
       {/* Header and scoreboard share one stadium-green backdrop. */}
       <div className="on-dark stadium pb-10 text-white">
-        <header className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-4 py-3">
-          <div className="flex items-center gap-3">
-            <h1 className="font-score text-2xl font-bold">Krikbuzz <span className="text-rope">Live</span></h1>
-            <p className="flex items-center gap-1.5 rounded-full bg-white/10 px-2.5 py-1 text-xs" role="status">
+        <header className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-3 py-3">
+          <div>
+            <h1 className="font-score text-2xl font-bold leading-none">Krikbuzz <span className="text-rope">Live</span></h1>
+            <p className="mt-1 flex items-center gap-1.5 text-xs text-white/75" role="status">
               <span className={`h-2 w-2 rounded-full ${connection === 'live' ? 'bg-rope' : 'animate-pulse bg-amber-400'}`} aria-hidden="true" />
               {connection === 'live' ? 'Live' : connection === 'connecting' ? 'Connecting' : 'Reconnecting'}
             </p>
           </div>
-          {user
-            ? <div className="flex min-w-0 items-center gap-2 text-sm"><span className="hidden truncate sm:inline">{user.name}</span><button type="button" className="min-h-[44px] shrink-0 rounded-full px-3 ring-1 ring-white/30" onClick={() => { logout(); setUser(null); }}>Log out</button></div>
-            : <button type="button" className="min-h-[44px] rounded-full bg-rope px-5 font-semibold text-pitch" onClick={openLogin}>Log in</button>}
+          <div className="ml-auto flex items-center gap-2">
+            <HeaderControls onNotice={setNotice} />
+            {user
+              ? <><span className="hidden max-w-[10rem] truncate text-sm sm:inline">{user.name}</span><button type="button" className="min-h-[40px] shrink-0 rounded-full px-3 text-sm ring-1 ring-white/30" onClick={() => { logout(); setUser(null); }}>Log out</button></>
+              : <button type="button" className="min-h-[40px] shrink-0 rounded-full bg-rope px-4 font-semibold text-pitch" onClick={openLogin}>Log in</button>}
+          </div>
         </header>
+        {notice && <p role="status" className="mx-3 mb-3 rounded-xl bg-white/15 px-3 py-2 text-sm">{notice}</p>}
         <InningsSummary summary={match?.summary} latest={latest} dismissed={dismissed} onDismiss={setDismissed} />
         <Scoreboard match={match} balls={balls} compact={tab !== 'feed'} />
       </div>
@@ -148,7 +169,7 @@ export default function App() {
       {/* Content sheet overlaps the backdrop. */}
       <main className="relative -mt-6 rounded-t-3xl bg-mint pt-3">
         <div className="mx-auto max-w-6xl px-3">
-          {connection === 'reconnecting' && <p className="mb-3 rounded-xl bg-amber-100 p-3" role="status">Connection lost. Reconnecting, and missed balls will be filled in.</p>}
+          {connection === 'reconnecting' && <p className="mb-3 rounded-xl bg-amber-100 p-3 text-slate-900" role="status">Connection lost. Reconnecting, and missed balls will be filled in.</p>}
           {error && (
             <div role="alert" className="mb-3 flex items-center justify-between gap-3 rounded-xl bg-red-100 p-3 text-leather">
               <span>{match && saved ? `Offline. Showing the last saved score (${new Date(saved.savedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}).` : `Could not load the match: ${error}`}</span>

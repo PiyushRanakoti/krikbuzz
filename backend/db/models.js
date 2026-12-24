@@ -41,9 +41,13 @@ commentarySchema.index({ matchId: 1, scriptIndex: 1 }, { unique: true });
 const aiUsageSchema = new Schema({ key: { type: String, unique: true }, count: { type: Number, default: 0 }, expiresAt: Date });
 aiUsageSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
 
+const pushKeySchema = new mongoose.Schema({ name: { type: String, unique: true }, publicKey: String, privateKey: String });
+const pushSubscriptionSchema = new mongoose.Schema({ endpoint: { type: String, unique: true }, keys: Object }, { timestamps: true });
+
 module.exports = {
   User: mongoose.model('User', userSchema), Ball: mongoose.model('Ball', ballSchema),
   MatchState: mongoose.model('MatchState', stateSchema), Prediction: mongoose.model('Prediction', predictionSchema),
   Chat: mongoose.model('Chat', chatSchema), Commentary: mongoose.model('Commentary', commentarySchema),
-  AiUsage: mongoose.model('AiUsage', aiUsageSchema)
+  AiUsage: mongoose.model('AiUsage', aiUsageSchema),
+  PushKey: mongoose.model('PushKey', pushKeySchema), PushSubscription: mongoose.model('PushSubscription', pushSubscriptionSchema)
 };

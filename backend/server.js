@@ -12,6 +12,8 @@ const authRoutes = require('./routes/auth');
 const matchRoutes = require('./routes/matches');
 const socialRoutes = require('./routes/social');
 const adminRoutes = require('./routes/admin');
+const pushRoutes = require('./routes/push');
+const { initPush } = require('./services/push');
 const { attachWebSocket } = require('./ws/hub');
 const { startSimulator } = require('./simulator/simulator');
 
@@ -26,6 +28,7 @@ async function main() {
   if (!process.env.JWT_SECRET) throw new Error('JWT_SECRET is missing. Add it to your environment variables.');
   await connectDB();
   await seedUsers();
+  await initPush();
   const app = express();
   app.use(cors());
   app.use(express.json({ limit: '32kb' }));
@@ -34,6 +37,7 @@ async function main() {
   app.use('/api/matches', matchRoutes);
   app.use('/api/matches', socialRoutes);
   app.use('/api/matches', adminRoutes);
+  app.use('/api/push', pushRoutes);
   app.use('/api', (_req, res) => res.status(404).json({ error: 'Not found' }));
   app.use((err, _req, res, _next) => {
     // Bad JSON and oversized bodies carry their own 4xx status.

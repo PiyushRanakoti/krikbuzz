@@ -33,7 +33,7 @@ export default function Predictions({ target, user, onLogin }) {
               {BUCKETS.map(([value, mood]) => (
                 <label key={value} className="cursor-pointer">
                   <input type="radio" name="bucket" value={value} checked={bucket === value} onChange={() => setBucket(value)} className="peer sr-only" />
-                  <span className="flex h-20 flex-col items-center justify-center rounded-2xl bg-mint text-pitch ring-1 ring-line peer-checked:bg-pitch peer-checked:text-white peer-focus-visible:ring-4 peer-focus-visible:ring-lime">
+                  <span className="flex h-20 flex-col items-center justify-center rounded-2xl bg-mint text-heading ring-1 ring-line peer-checked:bg-pitch peer-checked:text-white peer-focus-visible:ring-4 peer-focus-visible:ring-lime">
                     <span className="font-score text-3xl font-bold leading-none">{value}</span>
                     <span className="text-xs opacity-75">{mood}</span>
                   </span>
@@ -44,7 +44,7 @@ export default function Predictions({ target, user, onLogin }) {
           <button disabled={!target || busy || shown?.ok} className="btn mt-3 w-full">{busy ? 'Saving…' : 'Lock in prediction'}</button>
         </form>
       )}
-      {shown && <p role={shown.ok ? 'status' : 'alert'} className={`mt-2 font-medium ${shown.ok ? 'text-field' : 'text-leather'}`}>{shown.text}</p>}
+      {shown && <p role={shown.ok ? 'status' : 'alert'} className={`mt-2 font-medium ${shown.ok ? 'text-accent' : 'text-leather'}`}>{shown.text}</p>}
     </section>
   );
 }

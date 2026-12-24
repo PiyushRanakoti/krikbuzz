@@ -25,12 +25,12 @@ export default function AuthPanel({ open, notice, onClose, onLogin }) {
   }
 
   return (
-    <dialog ref={dialog} onClose={onClose} aria-labelledby="auth-title" className="mb-0 w-full max-w-md rounded-t-3xl bg-white p-5 text-ink backdrop:bg-pitch/70 sm:mb-auto sm:rounded-3xl">
+    <dialog ref={dialog} onClose={onClose} aria-labelledby="auth-title" className="mb-0 w-full max-w-md rounded-t-3xl bg-card p-5 text-ink backdrop:bg-pitch/70 sm:mb-auto sm:rounded-3xl">
       <div className="mb-3 flex items-center justify-between">
         <h2 id="auth-title" className="panel-title">{mode === 'login' ? 'Log in' : 'Create fan account'}</h2>
         <button type="button" onClick={onClose} className="min-h-[44px] px-2 text-muted underline">Close</button>
       </div>
-      {notice && <p className="mb-3 rounded-lg bg-amber-100 p-2 text-sm">{notice}</p>}
+      {notice && <p className="mb-3 rounded-lg bg-amber-100 text-slate-900 p-2 text-sm">{notice}</p>}
       <form onSubmit={submit} className="space-y-3">
         {mode === 'signup' && <label className="block text-sm font-semibold">Name<input className="field mt-1 font-normal" autoComplete="name" value={name} onChange={e => setName(e.target.value)} required /></label>}
         <label className="block text-sm font-semibold">Email<input type="email" className="field mt-1 font-normal" autoComplete="email" value={email} onChange={e => setEmail(e.target.value)} required /></label>
@@ -38,7 +38,7 @@ export default function AuthPanel({ open, notice, onClose, onLogin }) {
         {error && <p role="alert" className="text-leather">{error}</p>}
         <button disabled={busy} className="btn w-full">{busy ? 'Please wait…' : mode === 'login' ? 'Log in' : 'Sign up'}</button>
       </form>
-      <button type="button" className="mt-2 min-h-[44px] text-field underline" onClick={() => { setMode(mode === 'login' ? 'signup' : 'login'); setError(''); }}>
+      <button type="button" className="mt-2 min-h-[44px] text-accent underline" onClick={() => { setMode(mode === 'login' ? 'signup' : 'login'); setError(''); }}>
         {mode === 'login' ? 'Create an account' : 'I already have an account'}
       </button>
     </dialog>

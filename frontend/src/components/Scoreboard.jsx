@@ -96,8 +96,8 @@ export default function Scoreboard({ match, balls, compact }) {
         {latest && (
           <div className="mt-3 flex items-center gap-3">
             <p className="shrink-0 text-sm text-white/60">Over {latest.over + 1}</p>
-            <ol className="flex gap-2 overflow-x-auto py-0.5" aria-label={`Balls in over ${latest.over + 1}`}>
-              {thisOver.map(ball => <li key={ball.seq} className="roll" aria-label={ballLabel(ball)}><BallDot ball={ball} onDark /></li>)}
+            <ol className="flex gap-2 overflow-x-auto overflow-y-hidden py-0.5" aria-label={`Balls in over ${latest.over + 1}`}>
+              {thisOver.map(ball => <li key={ball.seq} className="pop" aria-label={ballLabel(ball)}><BallDot ball={ball} onDark /></li>)}
             </ol>
           </div>
         )}

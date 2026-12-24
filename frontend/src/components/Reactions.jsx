@@ -8,7 +8,7 @@ export default function Reactions() {
   const next = useRef(0);
   function cheer(emoji) {
     const id = next.current++;
-    setFloating(old => [...old.slice(-14), { id, emoji, left: 8 + (id * 37) % 80 }]);
+    setFloating(old => [...old.slice(-14), { id, emoji, left: 8 + (id * 37) % 68 }]);
     setTimeout(() => setFloating(old => old.filter(f => f.id !== id)), 1600);
   }
   return (

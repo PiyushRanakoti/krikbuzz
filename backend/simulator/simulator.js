@@ -4,6 +4,7 @@ const { buildMatchScript } = require('./matchScript');
 const { bucketFor, scorePrediction } = require('../services/score');
 const { broadcastBall, broadcastSummary } = require('../ws/hub');
 const { publishSummary } = require('../services/summary');
+const { notifyWicket } = require('../services/push');
 const { withCommentary, prepareCommentary } = require('../services/commentary');
 
 const MATCH_ID = 'demo';
@@ -67,6 +68,7 @@ async function addNextDelivery() {
     // Persist first, then broadcast. Only saved lines are read here; the AI is never awaited.
     const [line] = await withCommentary(MATCH_ID, [ball.toObject()]);
     broadcastBall(MATCH_ID, { type: 'ball', ...line });
+    if (ball.wicket) notifyWicket(ball).catch(err => console.warn('Wicket alert failed:', err.message));
     if (ball.seq % 10 === 0) prepare(savedState.position);
     if (ball.legal && ball.ball === 6) await settleOver(ball.innings, ball.over, ball.loop);
     // Innings over: the next scripted delivery belongs to the other innings.
