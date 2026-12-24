@@ -40,3 +40,20 @@ export function byOver(rows) {
 }
 
 export const initials = name => String(name || '?').split(' ').map(word => word[0]).join('').slice(0, 2).toUpperCase();
+
+// Score worked out from the balls themselves, so it changes in the same instant as the ball arrives.
+// Returns null unless we hold the innings from its first delivery; the server's total is used then.
+export function liveScore(balls, loop, innings) {
+  const rows = balls.filter(b => b.loop === loop && b.innings === innings);
+  if (!rows.length || rows[0].over !== 0 || rows[0].ball !== 1) return null;
+  const runs = rows.reduce((sum, b) => sum + b.runs, 0);
+  const legalBalls = rows.filter(b => b.legal).length;
+  return {
+    runs, legalBalls,
+    wickets: rows.filter(b => b.wicket).length,
+    overs: `${Math.floor(legalBalls / 6)}.${legalBalls % 6}`,
+    runRate: legalBalls ? runs * 6 / legalBalls : 0
+  };
+}
+
+export const teamColour = name => (/falcon/i.test(name) ? '#ffc933' : '#4fd8ff');

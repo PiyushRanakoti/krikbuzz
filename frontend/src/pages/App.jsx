@@ -7,6 +7,7 @@ import Leaderboard from '../components/Leaderboard';
 import Chat from '../components/Chat';
 import AskMatch from '../components/AskMatch';
 import TabBar from '../components/TabBar';
+import Burst from '../components/Burst';
 import InningsSummary from '../components/InningsSummary';
 import { loadScorecard, saveScorecard } from '../api/offline';
 import OverChart from '../components/OverChart';
@@ -36,6 +37,8 @@ export default function App() {
   const [saved] = useState(loadScorecard); // Last scorecard, shown while offline.
   const [match, setMatch] = useState(saved?.match || null); const [balls, setBalls] = useState(saved?.balls || []);
   const [dismissed, setDismissed] = useState('');
+  const [burst, setBurst] = useState(null); // Full-screen moment, cleared after a short time.
+  const points = useRef({ user: null, value: null });
   const [messages, setMessages] = useState([]); const [chatError, setChatError] = useState('');
   const [leaderboard, setLeaderboard] = useState([]);
   const [loading, setLoading] = useState(true); const [error, setError] = useState('');
@@ -91,11 +94,31 @@ export default function App() {
     if (ball.seq <= lastSeq.current) return;
     lastSeq.current = ball.seq;
     setBalls(old => mergeBalls(old, [ball]));
-    refresh(); // Update the score to this ball straight away.
+    // The score updates from the ball itself. Only a finished over needs a request, for the new leaderboard.
+    if (ball.legal && ball.ball === 6) setTimeout(refresh, 800);
+    if (ball.wicket) setBurst({ id: ball.seq, kind: 'wicket', title: 'Wicket!', text: `${ball.batter} is out` });
+    else if (ball.batRuns === 4 || ball.batRuns === 6) setBurst({ id: ball.seq, kind: 'boundary', title: ball.batRuns === 6 ? 'Six!' : 'Four!', text: ball.batter });
   }, [refresh]);
   const onChat = useCallback(message => setMessages(old => old.some(m => m.id === message.id) ? old : [...old, message]), []);
   const connection = useMatchSocket('demo', ready, onBall, onChat, refresh, lastSeq);
   useEffect(() => { if (ready && match) saveScorecard(match, balls); }, [ready, match, balls]);
+
+  useEffect(() => {
+    if (!burst) return undefined;
+    const timer = setTimeout(() => setBurst(null), 1500);
+    return () => clearTimeout(timer);
+  }, [burst]);
+
+  // Celebrate when this fan's points go up after an over is scored.
+  useEffect(() => {
+    if (loading) return;
+    const mine = leaderboard.find(row => row._id === user?.id)?.points || 0;
+    const before = points.current;
+    points.current = { user: user?.id, value: mine };
+    if (user && before.user === user.id && before.value !== null && mine > before.value) {
+      setBurst({ id: `win-${mine}`, kind: 'win', title: `+${mine - before.value}`, text: 'Your prediction scored!' });
+    }
+  }, [leaderboard, loading, user]);
 
   const openLogin = () => setAuth({ open: true, notice: '' });
   const closeLogin = useCallback(() => setAuth({ open: false, notice: '' }), []);
@@ -149,6 +172,7 @@ export default function App() {
         </div>
       </main>
 
+      <Burst burst={burst} />
       <TabBar tab={tab} onChange={setTab} />
       <AuthPanel open={auth.open} notice={auth.notice} onClose={closeLogin} onLogin={u => { setUser(u); closeLogin(); }} />
     </div>

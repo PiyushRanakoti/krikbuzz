@@ -237,7 +237,7 @@ Not yet in place: rate limits on login, sign-up and Ask the match; a restricted 
 | In-memory fan-out | Fast, no extra service | Cannot run two instances |
 | MongoDB transactions | Safe locking and sequencing | Needs a replica set |
 | Scripted match | Repeatable and testable | Same match every loop; the chase always falls short |
-| Client refetches the score on each ball | One source of truth for totals | Extra requests per fan per ball |
+| Client totals the score from the balls it holds | Score changes with the ball, no request per ball | The same maths exists in the client and server |
 | 6-hour retention | Small database | Older balls cannot be replayed |
 | Chat limit in memory | No database writes | Resets on restart |
 
@@ -245,7 +245,7 @@ Not yet in place: rate limits on login, sign-up and Ask the match; a restricted 
 
 In the order expected (not load-tested):
 
-1. **Score refetching.** Every client calls the API after each ball, which is about 40,000 requests a second each to `/api/matches` and the leaderboard. Every one reads and totals data. Fix: send the score inside the WebSocket message, and cache the leaderboard.
+1. **Polling.** Every client asks for the match list and leaderboard every 5 seconds, which is about 20,000 requests a second to each. Every one reads and totals data. Fix: cache both on the server, or push them over the WebSocket.
 2. **WebSocket fan-out.** One process sends every ball to every socket in a loop. Fix: several gateway instances behind a load balancer, linked by Redis pub/sub.
 3. **Reconnect storms.** After an outage, every client asks for replay at once. Fix: an in-memory buffer of recent balls, and random delay before reconnecting.
 4. **Chat volume.** Each message goes to everyone and may call the AI. Fix: chat rooms, a separate service and queued moderation.
