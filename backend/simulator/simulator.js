@@ -15,6 +15,13 @@ let timer = null;
 let advancing = Promise.resolve();
 const script = buildMatchScript();
 
+// The next ball's commentary line, read before it is bowled so sending it needs no database trip.
+let upcoming = null;
+function readAhead(position) {
+  const scriptIndex = position % script.length;
+  upcoming = { scriptIndex, line: withCommentary(MATCH_ID, [{ ...script[scriptIndex], scriptIndex }]).then(([row]) => row.commentary).catch(() => null) };
+}
+
 // Prepare commentary ahead of play, in the background.
 function prepare(position) {
   prepareCommentary(MATCH_ID, script, position).catch(err => console.warn('Commentary batch failed:', err.message));
@@ -70,8 +77,10 @@ async function addNextDelivery() {
     } finally { await session.endSession(); }
 
     // Persist first, then broadcast. Only saved lines are read here; the AI is never awaited.
-    const [line] = await withCommentary(MATCH_ID, [ball.toObject()]);
+    const ready = upcoming?.scriptIndex === ball.scriptIndex ? await upcoming.line : null;
+    const [line] = ready ? [{ ...ball.toObject(), commentary: ready }] : await withCommentary(MATCH_ID, [ball.toObject()]);
     broadcastBall(MATCH_ID, { type: 'ball', ...line, sentAt: Date.now() });
+    readAhead(savedState.position);
     if (ball.wicket) notifyWicket(ball).catch(err => console.warn('Wicket alert failed:', err.message));
     if (ball.seq % 10 === 0) prepare(savedState.position);
     if (ball.legal && ball.ball === 6) await settleOver(ball.innings, ball.over, ball.loop);
