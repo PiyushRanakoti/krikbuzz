@@ -17,12 +17,13 @@ const { initPush } = require('./services/push');
 const { attachWebSocket } = require('./ws/hub');
 const { startSimulator } = require('./simulator/simulator');
 
+// The test accounts always match the environment variables, even if they already existed.
 async function seedUsers() {
   if (!process.env.ADMIN_PASSWORD || !process.env.FAN_PASSWORD) throw new Error('ADMIN_PASSWORD and FAN_PASSWORD are required for seed logins. Add them to your environment variables.');
   const adminEmail = (process.env.ADMIN_EMAIL || 'admin@krikbuzz.test').toLowerCase();
   const fanEmail = (process.env.FAN_EMAIL || 'fan@krikbuzz.test').toLowerCase();
-  await User.updateOne({ email: adminEmail }, { $setOnInsert: { email: adminEmail, name: 'Test Admin', role: 'admin', passwordHash: await bcrypt.hash(process.env.ADMIN_PASSWORD, 12) } }, { upsert: true });
-  await User.updateOne({ email: fanEmail }, { $setOnInsert: { email: fanEmail, name: 'Test Fan', role: 'fan', passwordHash: await bcrypt.hash(process.env.FAN_PASSWORD, 12) } }, { upsert: true });
+  await User.updateOne({ email: adminEmail }, { $setOnInsert: { email: adminEmail, name: 'Test Admin' }, $set: { role: 'admin', passwordHash: await bcrypt.hash(process.env.ADMIN_PASSWORD, 12) } }, { upsert: true });
+  await User.updateOne({ email: fanEmail }, { $setOnInsert: { email: fanEmail, name: 'Test Fan' }, $set: { role: 'fan', passwordHash: await bcrypt.hash(process.env.FAN_PASSWORD, 12) } }, { upsert: true });
 }
 async function main() {
   if (!process.env.JWT_SECRET) throw new Error('JWT_SECRET is missing. Add it to your environment variables.');

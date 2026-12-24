@@ -122,7 +122,7 @@ The header buttons switch sound effects, wicket notifications and the dark theme
 | Fan | `fan@krikbuzz.test` | `FanPass123!` |
 | Admin | `admin@krikbuzz.test` | `AdminPass123!` |
 
-These apply when the values in `.env.example` are kept. Accounts are created only if the email does not already exist. Sign-up always creates a fan.
+These apply when the values in `.env.example` are kept. Each time the server starts, these two accounts are created or reset to match the environment variables. Sign-up always creates a fan.
 
 ## API
 
