@@ -2,10 +2,10 @@ import { useEffect, useRef, useState } from 'react';
 import { API } from '../api/client';
 
 // Keeps one WebSocket open and reconnects with backoff, resuming after the last ball seen.
-export default function useMatchSocket(matchId, enabled, onBall, onChat, lastSeq) {
+export default function useMatchSocket(matchId, enabled, onBall, onChat, onSummary, lastSeq) {
   const [status, setStatus] = useState('connecting');
-  const callbacks = useRef({ onBall, onChat });
-  callbacks.current = { onBall, onChat };
+  const callbacks = useRef({ onBall, onChat, onSummary });
+  callbacks.current = { onBall, onChat, onSummary };
 
   useEffect(() => {
     if (!enabled) return undefined; // Wait until we know where to resume from.
@@ -19,6 +19,7 @@ export default function useMatchSocket(matchId, enabled, onBall, onChat, lastSeq
           const data = JSON.parse(event.data);
           if (data.type === 'ball') callbacks.current.onBall(data);
           if (data.type === 'chat') callbacks.current.onChat(data.message);
+          if (data.type === 'summary') callbacks.current.onSummary();
         } catch { /* Ignore malformed frames. */ }
       };
       socket.onclose = () => {

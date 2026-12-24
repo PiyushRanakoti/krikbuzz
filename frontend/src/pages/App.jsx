@@ -7,6 +7,8 @@ import Leaderboard from '../components/Leaderboard';
 import Chat from '../components/Chat';
 import AskMatch from '../components/AskMatch';
 import TabBar from '../components/TabBar';
+import InningsSummary from '../components/InningsSummary';
+import { loadScorecard, saveScorecard } from '../api/offline';
 import OverChart from '../components/OverChart';
 import useMatchSocket from '../hooks/useMatchSocket';
 import { api, getUser, logout } from '../api/client';
@@ -31,7 +33,9 @@ export default function App() {
   const [user, setUser] = useState(getUser);
   const [auth, setAuth] = useState({ open: false, notice: '' });
   const [tab, setTab] = useState('feed');
-  const [match, setMatch] = useState(null); const [balls, setBalls] = useState([]);
+  const [saved] = useState(loadScorecard); // Last scorecard, shown while offline.
+  const [match, setMatch] = useState(saved?.match || null); const [balls, setBalls] = useState(saved?.balls || []);
+  const [dismissed, setDismissed] = useState('');
   const [messages, setMessages] = useState([]); const [chatError, setChatError] = useState('');
   const [leaderboard, setLeaderboard] = useState([]);
   const [loading, setLoading] = useState(true); const [error, setError] = useState('');
@@ -90,7 +94,8 @@ export default function App() {
     refresh(); // Update the score to this ball straight away.
   }, [refresh]);
   const onChat = useCallback(message => setMessages(old => old.some(m => m.id === message.id) ? old : [...old, message]), []);
-  const connection = useMatchSocket('demo', ready, onBall, onChat, lastSeq);
+  const connection = useMatchSocket('demo', ready, onBall, onChat, refresh, lastSeq);
+  useEffect(() => { if (ready && match) saveScorecard(match, balls); }, [ready, match, balls]);
 
   const openLogin = () => setAuth({ open: true, notice: '' });
   const closeLogin = useCallback(() => setAuth({ open: false, notice: '' }), []);
@@ -113,6 +118,7 @@ export default function App() {
             ? <div className="flex min-w-0 items-center gap-2 text-sm"><span className="hidden truncate sm:inline">{user.name}</span><button type="button" className="min-h-[44px] shrink-0 rounded-full px-3 ring-1 ring-white/30" onClick={() => { logout(); setUser(null); }}>Log out</button></div>
             : <button type="button" className="min-h-[44px] rounded-full bg-rope px-5 font-semibold text-pitch" onClick={openLogin}>Log in</button>}
         </header>
+        <InningsSummary summary={match?.summary} latest={latest} dismissed={dismissed} onDismiss={setDismissed} />
         <Scoreboard match={match} balls={balls} compact={tab !== 'feed'} />
       </div>
 
@@ -122,7 +128,7 @@ export default function App() {
           {connection === 'reconnecting' && <p className="mb-3 rounded-xl bg-amber-100 p-3" role="status">Connection lost. Reconnecting, and missed balls will be filled in.</p>}
           {error && (
             <div role="alert" className="mb-3 flex items-center justify-between gap-3 rounded-xl bg-red-100 p-3 text-leather">
-              <span>Could not load the match: {error}</span>
+              <span>{match && saved ? `Offline. Showing the last saved score (${new Date(saved.savedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}).` : `Could not load the match: ${error}`}</span>
               <button type="button" className="btn shrink-0" onClick={ready ? refresh : start}>Retry</button>
             </div>
           )}

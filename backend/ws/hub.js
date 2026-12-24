@@ -17,6 +17,9 @@ function broadcastBall(matchId, ball) {
 function broadcastChat(matchId, message) {
   for (const client of clients.get(matchId) || []) send(client, { type: 'chat', message });
 }
+function broadcastSummary(matchId, summary) {
+  for (const client of clients.get(matchId) || []) send(client, { type: 'summary', summary });
+}
 function attachWebSocket(server) {
   wss = new WebSocketServer({ noServer: true, maxPayload: 4096 }); // Clients never send large frames.
   server.on('upgrade', (request, socket, head) => {
@@ -68,4 +71,4 @@ function attachWebSocket(server) {
   heartbeat.unref?.();
   return wss;
 }
-module.exports = { attachWebSocket, broadcastBall, broadcastChat };
+module.exports = { attachWebSocket, broadcastBall, broadcastChat, broadcastSummary };

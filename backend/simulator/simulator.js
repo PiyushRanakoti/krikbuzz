@@ -2,10 +2,14 @@ const mongoose = require('mongoose');
 const { Ball, MatchState, Prediction } = require('../db/models');
 const { buildMatchScript } = require('./matchScript');
 const { bucketFor, scorePrediction } = require('../services/score');
-const { broadcastBall } = require('../ws/hub');
+const { broadcastBall, broadcastSummary } = require('../ws/hub');
+const { publishSummary } = require('../services/summary');
 const { withCommentary, prepareCommentary } = require('../services/commentary');
 
 const MATCH_ID = 'demo';
+// Pause after each innings so fans can read the summary. Set to 0 to keep balls flowing.
+const BREAK_MS = Number(process.env.INNINGS_BREAK_MS ?? 10000);
+let pausedUntil = 0;
 let timer = null;
 let advancing = Promise.resolve();
 const script = buildMatchScript();
@@ -65,6 +69,11 @@ async function addNextDelivery() {
     broadcastBall(MATCH_ID, { type: 'ball', ...line });
     if (ball.seq % 10 === 0) prepare(savedState.position);
     if (ball.legal && ball.ball === 6) await settleOver(ball.innings, ball.over, ball.loop);
+    // Innings over: the next scripted delivery belongs to the other innings.
+    if (script[savedState.position % script.length].innings !== ball.innings) {
+      pausedUntil = Date.now() + BREAK_MS;
+      publishSummary(MATCH_ID, ball.loop, ball.innings, broadcastSummary).catch(err => console.warn('Summary failed:', err.message));
+    }
     return ball;
   });
   advancing = operation.catch(err => console.error('Simulator delivery failed:', err));
@@ -74,7 +83,9 @@ async function addNextDelivery() {
 function startSimulator() {
   if (timer) return;
   prepare(0);
-  timer = setInterval(() => addNextDelivery().catch(err => console.error(err)), 2500);
+  timer = setInterval(() => {
+    if (Date.now() >= pausedUntil) addNextDelivery().catch(err => console.error(err));
+  }, 2500);
   timer.unref?.();
 }
 module.exports = { addNextDelivery, startSimulator, MATCH_ID };

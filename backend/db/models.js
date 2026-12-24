@@ -19,6 +19,7 @@ const ballSchema = new Schema({
 ballSchema.index({ matchId: 1, seq: 1 }, { unique: true });
 
 const stateSchema = new Schema({
+  summary: Object, // Latest innings summary.
   matchId: { type: String, unique: true, required: true }, seq: { type: Number, default: 0 },
   position: { type: Number, default: 0 }, loop: { type: Number, default: 1 },
   innings: { type: Number, default: 1 }, over: { type: Number, default: 0 },

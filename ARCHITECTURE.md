@@ -209,6 +209,14 @@ A local blocklist runs first, then Gemini classifies the message. If Gemini is u
 ### Quota
 12 calls a minute and 450 a day, shared by all three features, with an 8-second timeout.
 
+### Innings summary
+
+After the last ball of an innings, the server computes three highlights (top batter, best bowler, biggest over), saves them on `MatchState` and sends a `summary` WebSocket message. Gemini may then reword them; a line with a number not in its source highlight is rejected. The simulator pauses for `INNINGS_BREAK_MS` (default 10 seconds).
+
+### Offline scorecard
+
+A service worker caches the app files, and the app keeps the last match data in the browser's local storage. Without a network it shows that saved score, marked as offline.
+
 ## 7. Security
 
 - Passwords are hashed with bcrypt (cost 12).

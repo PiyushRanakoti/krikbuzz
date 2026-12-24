@@ -54,6 +54,7 @@ When the frontend has been built, the backend also serves it, so one address run
 | `GEMINI_API_KEY` | No | Without it, template commentary and answers are used |
 | `GEMINI_MODEL` | No | Model name |
 | `PORT` | No | Defaults to 3000 |
+| `INNINGS_BREAK_MS` | No | Pause between innings, default 10000; `0` turns it off |
 | `VITE_API_URL` | No | Frontend build only: backend address when hosted separately |
 
 Never commit `.env`; it is listed in `.gitignore`.
@@ -89,6 +90,12 @@ Add `MONGODB_URI`, `JWT_SECRET`, `ADMIN_PASSWORD`, `FAN_PASSWORD` and `GEMINI_AP
 Set Root Directory to `frontend` and add `VITE_API_URL=https://krikbuzz-jsli.onrender.com`. Redeploy after changing it, as it is read at build time.
 
 A free Render service sleeps after 15 minutes without incoming traffic, which stops the match until the next visit. An uptime monitor that requests `/api/health` every 10 minutes prevents this.
+
+## Innings summary and offline use
+
+When an innings ends, three highlights are computed from the stored balls and shown in the app. No balls are bowled for about 10 seconds (`INNINGS_BREAK_MS`).
+
+The app can be added to a phone's home screen. Without a network it opens and shows the last scorecard saved on that device.
 
 ## Test logins
 
@@ -143,8 +150,9 @@ Last local run (MongoDB 8.0, no Gemini key): 15 of 15 tests passed. In the 50-cl
 | M6 AI commentary and Ask the match | Template fallbacks tested; Gemini output not tested with a real key |
 | M7 Mobile UI and accessibility | Done, checked in Chrome at phone and desktop widths |
 | G1 Redis scaling | Not built |
-| G2 Innings summary | Not built |
-| Bonus (push, offline PWA, voice) | Not built |
+| G2 Innings summary | Done; computed highlights tested locally, AI rewording not tested |
+| Bonus: offline scorecard (PWA) | Done, tested locally in Chrome |
+| Bonus: push notifications, voice | Not built |
 
 ## AI usage log
 
@@ -154,6 +162,7 @@ Last local run (MongoDB 8.0, no Gemini key): 15 of 15 tests passed. In the 50-cl
 |---|---|---|
 | Commentary | Facts of up to 20 upcoming balls | Template line |
 | Chat moderation | The message text | Local blocklist only |
+| Innings summary | Three computed highlights | The computed highlights |
 | Ask the match | Server-computed facts and the question | Template answer or refusal |
 
 **AI used to build the project.** An AI coding assistant (Claude) was used to audit the code, fix backend issues, redesign the frontend, write tests and draft this documentation.
