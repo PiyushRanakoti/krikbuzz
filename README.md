@@ -6,7 +6,7 @@ A built-in simulator plays a fixed, scripted T20 match (match id `demo`), one ba
 
 **Live app:** https://krikbuzz-ai.vercel.app
 
-**API and WebSocket:** https://krikbuzz-jsli.onrender.com ([health check](https://krikbuzz-jsli.onrender.com/api/health))
+**API and WebSocket:** https://krikbuzz-1-9odb.onrender.com ([health check](https://krikbuzz-1-9odb.onrender.com/api/health))
 
 | Live score (phone) | Predictions | Fan chat |
 |---|---|---|
@@ -87,7 +87,7 @@ Add `MONGODB_URI`, `JWT_SECRET`, `ADMIN_PASSWORD`, `FAN_PASSWORD` and `GEMINI_AP
 
 **Vercel (frontend)**
 
-Set Root Directory to `frontend` and add `VITE_API_URL=https://krikbuzz-jsli.onrender.com`. Redeploy after changing it, as it is read at build time.
+Set Root Directory to `frontend` and add `VITE_API_URL=https://krikbuzz-1-9odb.onrender.com`. Redeploy after changing it, as it is read at build time.
 
 A free Render service sleeps after 15 minutes without incoming traffic, which stops the match until the next visit. An uptime monitor that requests `/api/health` every 10 minutes prevents this.
 
@@ -137,7 +137,7 @@ These apply when the values in `.env.example` are kept. Accounts are created onl
 npm test                                   # unit tests; live tests are skipped
 TEST_BASE_URL=http://localhost:3000 npm test   # also HTTP and WebSocket tests
 npm run test:load --prefix backend         # 50 WebSocket clients
-npm run test:load --prefix backend -- wss://krikbuzz-jsli.onrender.com
+npm run test:load --prefix backend -- wss://krikbuzz-1-9odb.onrender.com
 ```
 
 In PowerShell, set the variable first: `$env:TEST_BASE_URL="http://localhost:3000"; npm test`.
