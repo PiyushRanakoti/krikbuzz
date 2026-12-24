@@ -261,7 +261,7 @@ In the order expected (not load-tested):
 |---|---|
 | Score maths, scoring, rate limit, replay merge | Unit tests |
 | Match script follows cricket rules | Unit test |
-| Endpoints, errors, locking, reconnect | Live tests with `TEST_BASE_URL` |
-| 50 concurrent clients | `tests/ws-load.js` |
+| Endpoints, roles, errors, locking, scoring, reconnect | Live tests with `TEST_BASE_URL` |
+| 50 concurrent clients, 10 reconnecting | `tests/ws-load.js` |
 
 Not covered by automated tests: Gemini responses, quota exhaustion and simulator restart.

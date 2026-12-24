@@ -19,9 +19,8 @@ async function main() {
   const clients = Array.from({ length: 50 }, () => new WebSocket(`${wsBase}/ws?matchId=demo&since=${since}`));
   const seen = Array.from({ length: 50 }, () => new Set());
   const lastSeq = Array(50).fill(0), delays = [], duplicates = [], outOfOrder = [];
-  let opened = 0;
-  clients.forEach((ws, i) => {
-    ws.on('open', () => { opened++; });
+  let opened = 0, reconnected = 0;
+  const listen = (ws, i) => {
     ws.on('message', raw => {
       const msg = JSON.parse(raw);
       if (msg.type !== 'ball') return;
@@ -30,12 +29,25 @@ async function main() {
       seen[i].add(msg.seq);
       lastSeq[i] = Math.max(lastSeq[i], msg.seq);
       const age = Date.now() + offset - new Date(msg.createdAt).getTime();
-      if (new Date(msg.createdAt).getTime() > startedAt) {
+      if (new Date(msg.createdAt).getTime() > startedAt && !(i < 10 && reconnected && !msg.sentAt)) { // Replayed frames have no sentAt.
         delays.push(age); // Replayed history is not latency.
         if (msg.sentAt) serverTimes.push(msg.sentAt - new Date(msg.createdAt).getTime());
       }
     });
+  };
+  clients.forEach((ws, i) => {
+    ws.on('open', () => { opened++; });
+    listen(ws, i);
   });
+  // Ten fans lose their connection, then come back asking for what they missed.
+  setTimeout(() => clients.slice(0, 10).forEach(ws => ws.terminate()), 6000);
+  setTimeout(() => {
+    for (let i = 0; i < 10; i++) {
+      clients[i] = new WebSocket(`${wsBase}/ws?matchId=demo&since=${lastSeq[i] || since}`);
+      clients[i].on('open', () => { reconnected++; });
+      listen(clients[i], i);
+    }
+  }, 14000);
   setTimeout(async () => {
     let expected = [];
     try {
@@ -47,7 +59,7 @@ async function main() {
     const sorted = [...delays].sort((a, b) => a - b);
     const p95 = sorted.length ? sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.95))] : null;
     console.log(JSON.stringify({
-      clients: 50, opened, expectedBalls: expected.length,
+      clients: 50, opened, reconnected, expectedBalls: expected.length,
       minReceived: Math.min(...seen.map(set => set.size)), maxReceived: Math.max(...seen.map(set => set.size)),
       missedBallDeliveries: missedTotal, clientsWithMisses: missed.filter(item => item.count).length,
       duplicateFrames: duplicates.length, outOfOrderFrames: outOfOrder.length,
@@ -58,7 +70,7 @@ async function main() {
       framesOlderThan1s: delays.filter(age => age > 1000).length
     }));
     clients.forEach(ws => ws.close());
-    process.exit(opened === 50 && missedTotal === 0 && duplicates.length === 0 && outOfOrder.length === 0 ? 0 : 1);
-  }, 15000);
+    process.exit(opened === 50 && reconnected === 10 && missedTotal === 0 && duplicates.length === 0 && outOfOrder.length === 0 ? 0 : 1);
+  }, 25000);
 }
 main().catch(err => { console.error('Load test failed:', err.message); process.exit(1); });

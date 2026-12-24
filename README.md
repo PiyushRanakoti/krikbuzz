@@ -150,15 +150,17 @@ These apply when the values in `.env.example` are kept. Each time the server sta
 ```bash
 npm test                                   # unit tests; live tests are skipped
 TEST_BASE_URL=http://localhost:3000 npm test   # also HTTP and WebSocket tests
-npm run test:load --prefix backend         # 50 WebSocket clients
+npm run test:load --prefix backend         # 50 WebSocket clients, 10 of them reconnect
 npm run test:load --prefix backend -- wss://krikbuzz-1-9odb.onrender.com
 ```
 
 In PowerShell, set the variable first: `$env:TEST_BASE_URL="http://localhost:3000"; npm test`.
 
-Last local run (MongoDB 8.0, no Gemini key): 15 of 15 tests passed. In the 50-client run no client missed or repeated a ball, and the slowest delivery took 9 ms.
+The HTTP and WebSocket tests cover sign-up roles, bad tokens, limits, prediction locking, scoring a predicted over, and replay after `since`. They add test accounts and bowl extra balls, so run them against a local database.
 
-**Live link, 25 December 2026** (50 WebSocket clients run from India against the Render server in Singapore, with MongoDB Atlas in Mumbai): all 50 connected and each received all 6 balls bowled during the run, with none missed, repeated or out of order. Delivery time, from saving a ball to receiving it and corrected for clock difference, averaged 268 ms; 95th percentile 312 ms, slowest 529 ms. This is one short run, and the script does not test reconnecting.
+Last local run (MongoDB 8.0, no Gemini key): 17 of 17 tests passed. In the 50-client run, 10 clients disconnected and reconnected, no client missed or repeated a ball, and the slowest live delivery took 14 ms.
+
+**Live link, 25 December 2026** (50 WebSocket clients run from India against the Render server in Singapore, with MongoDB Atlas in Mumbai): all 50 connected and each received all 6 balls bowled during the run, with none missed, repeated or out of order. Delivery time, from saving a ball to receiving it and corrected for clock difference, averaged 268 ms; 95th percentile 312 ms, slowest 529 ms. This was one short run, made before the script tested reconnecting.
 
 ## Walkthrough answers
 

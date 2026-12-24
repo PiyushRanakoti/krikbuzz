@@ -120,3 +120,51 @@ test('script is fixed-length for the 20-over target (pure local test)', () => {
   assert.equal(script.filter(b => b.innings === 1 && b.legal).length, 120);
   assert.equal(script.filter(b => b.innings === 2 && b.legal).length, 120);
 });
+
+test('live roles: sign-up cannot make an admin, and simulate needs one (requires TEST_BASE_URL)', { skip }, async () => {
+  const account = { email: `role-${Date.now()}@krikbuzz.test`, password: 'TestPass123!', name: 'Role Check', role: 'admin' };
+  const first = await request('/api/auth/signup', { method: 'POST', body: JSON.stringify(account) });
+  assert.equal(first.status, 201);
+  const { token, user } = await first.json();
+  assert.equal(user.role, 'fan');
+  assert.equal((await request('/api/auth/signup', { method: 'POST', body: JSON.stringify(account) })).status, 409);
+  const simulate = headers => request('/api/matches/demo/simulate', { method: 'POST', headers });
+  assert.equal((await simulate()).status, 401);
+  assert.equal((await simulate({ Authorization: 'Bearer not-a-token' })).status, 401);
+  assert.equal((await simulate({ Authorization: `Bearer ${token}` })).status, 403);
+});
+
+test('live prediction is scored 10, 3 or 0 when its over ends (requires TEST_BASE_URL)', { skip, timeout: 90000 }, async () => {
+  const signup = await request('/api/auth/signup', { method: 'POST', body: JSON.stringify({ email: `score-${Date.now()}@krikbuzz.test`, password: 'TestPass123!', name: 'Scorer' }) });
+  const { token, user } = await signup.json();
+  const admin = await login(adminEmail, adminPassword);
+  const bowl = () => request('/api/matches/demo/simulate', { method: 'POST', headers: { Authorization: `Bearer ${admin}` } });
+  const allBalls = async () => (await (await request('/api/matches/demo/balls?since=0')).json()).balls;
+
+  // Predict the over after the current one, trying again if it starts first.
+  let target;
+  for (let attempt = 0; attempt < 30 && !target; attempt++) {
+    const last = (await allBalls()).at(-1);
+    if (last.over < 19) {
+      const guess = { innings: last.innings, over: last.over + 1, bucket: '6-10' };
+      const response = await request('/api/matches/demo/predictions', { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: JSON.stringify(guess) });
+      if (response.status === 201) target = { ...guess, loop: last.loop };
+    }
+    if (!target) await bowl();
+  }
+  assert.ok(target, 'No over was open for predictions');
+
+  const inOver = b => b.loop === target.loop && b.innings === target.innings && b.over === target.over;
+  let over = [];
+  for (let i = 0; i < 25 && over.filter(b => b.legal).length < 6; i++) {
+    await bowl();
+    over = (await allBalls()).filter(inOver);
+  }
+  assert.equal(over.filter(b => b.legal).length, 6);
+  await new Promise(resolve => setTimeout(resolve, 1500));
+  const runs = over.reduce((sum, b) => sum + b.runs, 0);
+  const expected = runs >= 6 && runs <= 10 ? 10 : 3; // 6-10 is next to both other buckets.
+  const { leaderboard } = await (await request('/api/matches/demo/leaderboard')).json();
+  const row = leaderboard.find(r => r._id === user.id);
+  if (row) assert.equal(row.points, expected); // Only the top 50 are listed.
+});
