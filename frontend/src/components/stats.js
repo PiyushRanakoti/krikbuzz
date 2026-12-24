@@ -56,4 +56,4 @@ export function liveScore(balls, loop, innings) {
   };
 }
 
-export const teamColour = name => (/falcon/i.test(name) ? '#ffc933' : '#4fd8ff');
+export const teamColour = name => (/australia/i.test(name) ? '#ffc933' : '#4fd8ff');

@@ -7,5 +7,5 @@ export function loadScorecard() {
 
 export function saveScorecard(match, balls) {
   // The last 140 balls cover the whole current innings.
-  try { localStorage.setItem(KEY, JSON.stringify({ match, balls: balls.slice(-140), savedAt: Date.now() })); } catch { /* Storage full or blocked. */ }
+  try { localStorage.setItem(KEY, JSON.stringify({ match, balls: balls.slice(-300), savedAt: Date.now() })); } catch { /* Storage full or blocked. */ }
 }

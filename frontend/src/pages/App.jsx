@@ -16,13 +16,13 @@ import OverChart from '../components/OverChart';
 import useMatchSocket from '../hooks/useMatchSocket';
 import { api, getUser, logout } from '../api/client';
 
-const HISTORY = 140; // Enough for the whole current innings, not the whole match history.
+const HISTORY = 300; // Enough for both innings of the current match, for the runs graph.
 
 // Combine ball lists by seq. Live frames have no commentary, so keep any we already have.
 function mergeBalls(old, incoming) {
   const bySeq = new Map(old.map(b => [b.seq, b]));
   incoming.forEach(b => bySeq.set(b.seq, { ...bySeq.get(b.seq), ...b }));
-  return [...bySeq.values()].sort((a, b) => a.seq - b.seq).slice(-300);
+  return [...bySeq.values()].sort((a, b) => a.seq - b.seq).slice(-320);
 }
 
 // The over after the one in progress. The server has the final say on locking.

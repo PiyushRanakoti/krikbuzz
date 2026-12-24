@@ -1,6 +1,6 @@
 const mongoose = require('mongoose');
 const { Ball, MatchState, Prediction } = require('../db/models');
-const { buildMatchScript } = require('./matchScript');
+const { buildMatchScript, SCRIPT_VERSION } = require('./matchScript');
 const { bucketFor, scorePrediction } = require('../services/score');
 const { broadcastBall, broadcastSummary } = require('../ws/hub');
 const { publishSummary } = require('../services/summary');
@@ -42,7 +42,11 @@ async function addNextDelivery() {
       await session.withTransaction(async () => {
         let state = await MatchState.findOne({ matchId: MATCH_ID }).session(session);
         if (!state) state = new MatchState({ matchId: MATCH_ID });
-        if (state.position >= script.length) {
+        // A new script starts a new match; seq keeps rising so reconnecting fans are unaffected.
+        const changed = state.scriptVersion !== SCRIPT_VERSION && state.position > 0;
+        state.scriptVersion = SCRIPT_VERSION;
+        if (changed) state.summary = undefined;
+        if (changed || state.position >= script.length) {
           state.position = 0;
           state.loop += 1;
           state.innings = 1;

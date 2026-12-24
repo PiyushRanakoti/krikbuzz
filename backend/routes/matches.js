@@ -4,7 +4,7 @@ const { Ball, MatchState, Prediction } = require('../db/models');
 const { auth } = require('../middleware/auth');
 const wrap = require('../middleware/wrap');
 const knownMatch = require('../middleware/knownMatch');
-const { buildMatchScript } = require('../simulator/matchScript');
+const { buildMatchScript, teams } = require('../simulator/matchScript');
 const { summarizeBalls } = require('../services/score');
 const { nextPredictionTarget } = require('../services/predictions');
 const { withCommentary } = require('../services/commentary');
@@ -18,7 +18,7 @@ router.get('/', wrap(async (_req, res) => {
   const balls = await Ball.find({ matchId: MATCH_ID, loop }).sort({ seq: 1 }).lean();
   const innings = [summarizeBalls(balls, 1), summarizeBalls(balls, 2)];
   const recentBalls = await withCommentary(MATCH_ID, balls.slice(-12));
-  res.json([{ id: MATCH_ID, status: 'live', teams: ['Delhi Falcons', 'Mumbai Mariners'], innings, latestSeq: state?.seq || 0, loop, recentBalls, summary: state?.summary || null }]);
+  res.json([{ id: MATCH_ID, status: 'live', teams: [teams.home.name, teams.away.name], innings, latestSeq: state?.seq || 0, loop, recentBalls, summary: state?.summary || null }]);
 }));
 router.get('/:id/balls', wrap(async (req, res) => {
   const rawSince = Number(req.query.since || 0);

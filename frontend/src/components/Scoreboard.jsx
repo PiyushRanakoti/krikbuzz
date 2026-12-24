@@ -1,7 +1,7 @@
 import BallDot, { ballLabel } from './BallDot';
-import ChaseChart from './ChaseChart';
+import RunsChart from './RunsChart';
 import Reactions from './Reactions';
-import { batterFigures, bowlerFigures, inningsBalls, initials, liveScore, teamColour } from './stats';
+import { batterFigures, bowlerFigures, inningsBalls, liveScore, teamColour } from './stats';
 
 const EMPTY = { runs: 0, wickets: 0, overs: '0.0', runRate: 0, legalBalls: 0 };
 
@@ -27,7 +27,8 @@ export default function Scoreboard({ match, balls, compact }) {
   const score = total(current);
   const other = total(1 - current);
   const colour = teamColour(teams[current]);
-  const target = other.runs + 1;
+  // Both innings of this match, for the runs graph.
+  const graph = (current ? [0, 1] : [0]).map(n => ({ team: teams[n], score: total(n), rows: latest ? balls.filter(b => b.loop === latest.loop && b.innings === n + 1) : [] }));
   const thisOver = latest ? rows.filter(b => b.over === latest.over) : [];
   const ballsLeft = Math.max(0, 120 - score.legalBalls);
   const need = other.runs + 1 - score.runs;
@@ -40,10 +41,10 @@ export default function Scoreboard({ match, balls, compact }) {
     <section aria-label="Live score" className="mx-auto grid max-w-6xl gap-x-10 px-4 lg:grid-cols-2">
       <div>
         <div className="flex items-center gap-3">
-          <span aria-hidden="true" style={{ background: colour }} className="grid h-12 w-12 place-items-center rounded-full font-score text-xl font-bold text-pitch ring-4 ring-white/15">{initials(teams[current])}</span>
+          <span aria-hidden="true" style={{ background: colour }} className="grid h-12 w-12 place-items-center rounded-full font-score text-xl font-bold text-pitch ring-4 ring-white/15">{String(teams[current] || '').slice(0, 3).toUpperCase()}</span>
           <div>
             <h2 style={{ background: colour }} className="strip font-score text-2xl font-bold uppercase leading-none text-pitch">{teams[current]}</h2>
-            <p className="text-sm text-white/60">vs {teams[1 - current]}, innings {current + 1}</p>
+            <p className="text-sm text-white/60">vs {teams[1 - current]}, innings {current + 1} · simulated match</p>
           </div>
         </div>
 
@@ -65,9 +66,9 @@ export default function Scoreboard({ match, balls, compact }) {
         {current === 1 && (
           <div className="mt-3">
             <p className="font-semibold text-rope">{need > 0 ? `${need} needed from ${ballsLeft} balls` : 'Target passed'}</p>
-            <div className={full}><ChaseChart rows={rows} score={score} target={target} ballsLeft={ballsLeft} /></div>
           </div>
         )}
+        <div className={full}><RunsChart innings={graph} /></div>
       </div>
 
       <div className={`mt-4 lg:mt-0 ${full}`}>
