@@ -160,7 +160,7 @@ The HTTP and WebSocket tests cover sign-up roles, bad tokens, limits, prediction
 
 Last local run (MongoDB 8.0, no Gemini key): 17 of 17 tests passed. In the 50-client run, 10 clients disconnected and reconnected, no client missed or repeated a ball, and the slowest live delivery took 14 ms.
 
-**Live link, 25 December 2026** (50 WebSocket clients run from India against the Render server in Singapore, with MongoDB Atlas in Mumbai): all 50 connected and each received all 6 balls bowled during the run, with none missed, repeated or out of order. Delivery time, from saving a ball to receiving it and corrected for clock difference, averaged 268 ms; 95th percentile 312 ms, slowest 529 ms. This was one short run, made before the script tested reconnecting.
+**Live link, 25 December 2026** (50 WebSocket clients run from India against the Render server in Singapore, with MongoDB Atlas in Mumbai): all 50 connected, and 10 of them disconnected and reconnected. No client missed a ball, including the ones bowled while it was away, and none arrived twice or out of order. Live delivery time, from saving a ball to receiving it and corrected for clock difference, averaged 279 ms; 95th percentile 312 ms, slowest 329 ms. This is one run of about 25 seconds.
 
 ## Walkthrough answers
 
