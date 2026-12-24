@@ -1,8 +1,8 @@
 # Krikbuzz Live
 
-A mobile-first, real-time cricket match centre: live scoreboard, ball-by-ball commentary, next-over predictions with a leaderboard, fan chat and "Ask the match".
+A mobile-first, real-time cricket match centre: live scoreboard, ball-by-ball AI commentary, next-over predictions with a leaderboard, moderated fan chat and "Ask the match" by text or voice.
 
-A built-in simulator plays a fixed, scripted T20 match (match id `demo`), one ball every 2.5 seconds, looping forever. No external cricket data is used.
+A built-in simulator plays a scripted India v Australia T20 match (match id `demo`), one ball every 2.5 seconds, looping forever. The players are real, but the match and every ball in it are invented. No external cricket data is used.
 
 **Live app:** https://krikbuzz-ai.vercel.app
 
@@ -15,6 +15,16 @@ A built-in simulator plays a fixed, scripted T20 match (match id `demo`), one ba
 <img src="docs/images/desktop.png" width="760" alt="Desktop layout">
 
 See [ARCHITECTURE.md](ARCHITECTURE.md) for diagrams, the data model and trade-offs.
+
+## Features
+
+- Live score, batters, bowler, this over, and a runs graph with one line for each innings.
+- Ball-by-ball commentary, runs-per-over chart and an innings summary with three highlights.
+- Predictions on the next over (10 points exact, 3 for the next bucket) with a live leaderboard.
+- Fan chat with a limit of 5 messages in 10 seconds and moderation.
+- "Ask the match" answers from match data, by typing or speaking, and can read the answer aloud.
+- Installable app with an offline scorecard, wicket notifications, sound effects and a dark theme.
+- Admin button to bowl the next ball.
 
 ## Tech stack
 
@@ -89,15 +99,19 @@ Add `MONGODB_URI`, `JWT_SECRET`, `ADMIN_PASSWORD`, `FAN_PASSWORD` and `GEMINI_AP
 
 Set Root Directory to `frontend` and add `VITE_API_URL=https://krikbuzz-1-9odb.onrender.com`. Redeploy after changing it, as it is read at build time.
 
+The live setup runs the Render service in Singapore with MongoDB Atlas in Mumbai, and sets `INNINGS_BREAK_MS=0`. Keep the two regions close: each ball needs several database trips. Run only one backend against a database, because each one bowls its own balls.
+
 A free Render service sleeps after 15 minutes without incoming traffic, which stops the match until the next visit. An uptime monitor that requests `/api/health` every 10 minutes prevents this.
 
 ## Innings summary and offline use
 
-When an innings ends, three highlights are computed from the stored balls and shown in the app. No balls are bowled for about 10 seconds (`INNINGS_BREAK_MS`).
+When an innings ends, three highlights are computed from the stored balls and shown in the app. By default no balls are bowled for about 10 seconds (`INNINGS_BREAK_MS`); the live site sets it to `0`, so the match never pauses.
 
 The app can be added to a phone's home screen. Without a network it opens and shows the last scorecard saved on that device.
 
 ## Alerts, sound and theme
+
+If the first load takes more than a few seconds, the app says the server is waking up. Voice questions need a browser with speech recognition, such as Google Chrome; elsewhere the question can be typed.
 
 The header buttons switch sound effects, wicket notifications and the dark theme. Sounds start after the first tap, as browsers require. Notifications use Web Push; the signing keys are created on first start and stored in the database. On iPhone, add the app to the home screen before turning them on.
 
@@ -164,18 +178,20 @@ Polling: every client requests the match list and leaderboard every 5 seconds, a
 
 | Requirement | Status |
 |---|---|
-| M1 Auth and roles | Done, tested locally |
-| M2 Live feed and scorecard | Done, tested locally |
-| M3 Realtime and replay | Done, tested locally |
-| M4 Predictions and leaderboard | Done, tested locally |
-| M5 Chat, rate limit, moderation | Rate limit and blocklist tested; AI moderation not tested with a real key |
-| M6 AI commentary and Ask the match | Template fallbacks tested; Gemini output not tested with a real key |
-| M7 Mobile UI and accessibility | Done, checked in Chrome at phone and desktop widths |
+| M1 Auth and roles | Done, tested |
+| M2 Live feed and scorecard | Done, tested |
+| M3 Realtime and replay | Done, tested; 50-client run on the live link above |
+| M4 Predictions and leaderboard | Done, tested |
+| M5 Chat, rate limit, AI moderation | Done, tested on the live site with Gemini |
+| M6 AI commentary and Ask the match | Done, tested on the live site with Gemini |
+| M7 Mobile UI and accessibility | Done, checked at phone and desktop widths |
 | G1 Redis scaling | Not built |
-| G2 Innings summary | Done; computed highlights tested locally, AI rewording not tested |
-| Bonus: offline scorecard (PWA) | Done, tested locally in Chrome |
-| Bonus: wicket push notifications | Built; delivery to a real device not yet confirmed |
-| Bonus: voice Ask the match | Built; tested with simulated speech input, not a real microphone. Needs a browser with speech recognition |
+| G2 AI innings summary | Done, tested |
+| Bonus: offline scorecard (PWA) | Done, tested |
+| Bonus: wicket push notifications | Done, tested |
+| Bonus: voice Ask the match | Done, tested |
+
+The automated tests cover the non-AI paths. Gemini features, notifications and voice were checked by hand.
 
 ## AI usage log
 
@@ -188,7 +204,7 @@ Polling: every client requests the match list and leaderboard every 5 seconds, a
 | Innings summary | Three computed highlights | The computed highlights |
 | Ask the match | Server-computed facts and the question | Template answer or refusal |
 
-**AI used to build the project.** An AI coding assistant (Claude) was used to audit the code, fix backend issues, redesign the frontend, write tests and draft this documentation.
+**AI used to build the project.** An AI coding assistant (Claude) was used to audit the code, fix backend issues, redesign the frontend, build features, write tests and draft this documentation.
 
 ## Project files
 
@@ -196,11 +212,11 @@ Polling: every client requests the match list and leaderboard every 5 seconds, a
 - `server.js`: starts the database, seed users, routes, WebSocket, simulator and cleanup.
 - `db/`: MongoDB connection and schemas.
 - `middleware/`: token and role checks, async error handling, unknown-match 404.
-- `routes/`: `auth.js`, `matches.js`, `social.js` (chat and ask), `admin.js`.
+- `routes/`: `auth.js`, `matches.js`, `social.js` (chat and ask), `admin.js`, `push.js`.
 - `services/score.js`: score maths, match facts and prediction points.
 - `services/predictions.js`: which over is open.
 - `services/ai.js`: Gemini calls, quota and timeout. `answers.js`: non-AI answers. `commentary.js`: cached and template lines.
-- `services/chatRateLimit.js`, `moderation.js`: message limit and blocklist.
+- `services/chatRateLimit.js`, `moderation.js`: message limit and blocklist. `summary.js`: innings highlights. `push.js`: wicket notifications.
 - `simulator/`: the scripted match and the 2.5-second ball loop.
 - `ws/`: replay, live fan-out and heartbeat.
 - `tests/`: unit tests, live tests and the 50-client script.
@@ -210,7 +226,7 @@ Polling: every client requests the match list and leaderboard every 5 seconds, a
 - `pages/App.jsx`: layout and data loading.
 - `api/client.js`: requests and login storage.
 - `hooks/useMatchSocket.js`: WebSocket with auto-reconnect.
-- `components/`: scoreboard, chart, commentary, predictions, leaderboard, chat, ask, login and tabs. `stats.js` works out player figures.
+- `components/`: scoreboard, chart, commentary, predictions, leaderboard, chat, text and voice ask, innings summary, admin button, login and tabs. `RunsChart.jsx` draws the two-innings graph. `stats.js` works out player figures.
 
 ## Data retention
 
