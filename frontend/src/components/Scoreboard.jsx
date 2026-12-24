@@ -1,4 +1,5 @@
 import BallDot, { ballLabel } from './BallDot';
+import ChaseChart from './ChaseChart';
 import Reactions from './Reactions';
 import { batterFigures, bowlerFigures, inningsBalls, initials, liveScore, teamColour } from './stats';
 
@@ -64,12 +65,7 @@ export default function Scoreboard({ match, balls, compact }) {
         {current === 1 && (
           <div className="mt-3">
             <p className="font-semibold text-rope">{need > 0 ? `${need} needed from ${ballsLeft} balls` : 'Target passed'}</p>
-            {/* Momentum: runs scored against the target, with a marker showing how much of the innings has gone. */}
-            <div className="relative mt-1.5 h-3 rounded-full bg-white/15" role="img" aria-label={`${score.runs} of ${target} runs scored, ${ballsLeft} balls left`}>
-              <div className="chase h-full rounded-full" style={{ width: `${Math.min(100, score.runs / target * 100)}%` }} />
-              <span className="absolute -top-1 h-5 w-1 rounded bg-white transition-all duration-500" style={{ left: `${score.legalBalls / 120 * 99}%` }} />
-            </div>
-            <p className="mt-1 flex justify-between text-xs text-white/60"><span>Runs {score.runs} of {target}</span><span>White line: balls used</span></p>
+            <div className={full}><ChaseChart rows={rows} score={score} target={target} ballsLeft={ballsLeft} /></div>
           </div>
         )}
       </div>

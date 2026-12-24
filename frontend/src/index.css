@@ -21,7 +21,6 @@ body { @apply bg-mint font-sans text-ink antialiased; }
   .strip { display: inline-block; padding: 2px 18px 2px 8px; clip-path: polygon(0 0, 100% 0, calc(100% - 12px) 100%, 0 100%); }
   .pop { animation: pop 0.3s ease-out; }
   .roll { animation: roll 0.35s ease-out; }
-  .chase { background: linear-gradient(90deg, #ffc933, #c6ff3d); transition: width 0.5s ease-out; }
   .float-up { position: absolute; bottom: 100%; pointer-events: none; font-size: 2rem; animation: float 1.6s ease-out forwards; }
 
   .panel-title { @apply font-score text-2xl font-bold leading-none text-heading; }
