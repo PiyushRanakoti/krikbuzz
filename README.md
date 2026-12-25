@@ -64,6 +64,9 @@ When the frontend has been built, the backend also serves it, so one address run
 | `GEMINI_API_KEY` | No | Without it, template commentary and answers are used |
 | `GEMINI_MODEL` | No | Model name |
 | `PORT` | No | Defaults to 3000 |
+| `REDIS_URL` | No | Turns on Redis pub/sub between instances |
+| `INSTANCES` | No | Copies of the server on one port (1 to 4), used only with `REDIS_URL` |
+| `SIMULATOR` | No | `off` makes a separately started server a follower that bowls no balls |
 | `INNINGS_BREAK_MS` | No | Pause between innings, default 10000; `0` turns it off |
 | `VITE_API_URL` | No | Frontend build only: backend address when hosted separately |
 
@@ -114,6 +117,23 @@ The app can be added to a phone's home screen. Without a network it opens and sh
 If the first load takes more than a few seconds, the app says the server is waking up. Voice questions need a browser with speech recognition, such as Google Chrome; elsewhere the question can be typed.
 
 The header buttons switch sound effects, wicket notifications and the dark theme. Sounds start after the first tap, as browsers require. Notifications use Web Push; the signing keys are created on first start and stored in the database. On iPhone, add the app to the home screen before turning them on.
+
+## Running two instances (Redis)
+
+With `REDIS_URL` set, every ball, chat message and innings summary goes through Redis pub/sub, so fans connected to different instances see the same match. The chat limit is shared too. One instance bowls; the others only serve fans. If a ball is missed on the way through Redis, or Redis is down, instances read it from MongoDB.
+
+**One service (as on Render):** set `REDIS_URL` and `INSTANCES=2`. Node starts two processes sharing one port. This is two instances on one machine: it shows the design but adds no hardware.
+
+**Two separate servers on your computer** (with Redis running locally):
+
+```bash
+cd backend
+REDIS_URL=redis://127.0.0.1:6379 node server.js
+# in a second terminal
+REDIS_URL=redis://127.0.0.1:6379 PORT=3001 SIMULATOR=off node server.js
+```
+
+A fan on `ws://localhost:3001/ws?matchId=demo` receives the balls bowled by the first server. With Redis on, the load test reports `clientsPerInstance`.
 
 ## Test logins
 
@@ -174,7 +194,7 @@ For "Ask the match", the server computes the facts from stored balls and Gemini 
 
 ### What breaks first at 100,000 fans?
 
-Polling: every client requests the match list and leaderboard every 5 seconds, about 20,000 requests a second for each. Next is one process sending every ball to every socket. The fixes are to cache or push that data, then run several WebSocket servers linked by Redis pub/sub, with one of them producing balls. This is reasoning from the design, not a measurement. See [ARCHITECTURE.md](ARCHITECTURE.md#9-what-breaks-first-at-100000-fans).
+Polling: every client requests the match list and leaderboard every 5 seconds, about 20,000 requests a second for each. Next is one process sending every ball to every socket. The fixes are to cache or push that data, then run several WebSocket servers linked by Redis pub/sub (already built, below), with one of them producing balls. This is reasoning from the design, not a measurement. See [ARCHITECTURE.md](ARCHITECTURE.md#9-what-breaks-first-at-100000-fans).
 
 ## Feature status
 
@@ -187,7 +207,7 @@ Polling: every client requests the match list and leaderboard every 5 seconds, a
 | M5 Chat, rate limit, AI moderation | Done, tested on the live site with Gemini |
 | M6 AI commentary and Ask the match | Done, tested on the live site with Gemini |
 | M7 Mobile UI and accessibility | Done, checked at phone and desktop widths |
-| G1 Redis scaling | Not built |
+| G1 Redis scaling | Built and tested locally: two processes on one port, and two separate servers. Off unless `REDIS_URL` is set |
 | G2 AI innings summary | Done, tested |
 | Bonus: offline scorecard (PWA) | Done, tested |
 | Bonus: wicket push notifications | Done, tested |

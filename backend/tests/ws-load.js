@@ -20,9 +20,11 @@ async function main() {
   const seen = Array.from({ length: 50 }, () => new Set());
   const lastSeq = Array(50).fill(0), delays = [], duplicates = [], outOfOrder = [];
   let opened = 0, reconnected = 0;
+  const instances = new Map(); // Clients per server instance, reported when Redis scaling is on.
   const listen = (ws, i) => {
     ws.on('message', raw => {
       const msg = JSON.parse(raw);
+      if (msg.type === 'hello') instances.set(i, msg.instance);
       if (msg.type !== 'ball') return;
       if (seen[i].has(msg.seq)) duplicates.push({ client: i, seq: msg.seq });
       if (msg.seq <= lastSeq[i]) outOfOrder.push({ client: i, seq: msg.seq });
@@ -59,7 +61,8 @@ async function main() {
     const sorted = [...delays].sort((a, b) => a - b);
     const p95 = sorted.length ? sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.95))] : null;
     console.log(JSON.stringify({
-      clients: 50, opened, reconnected, expectedBalls: expected.length,
+      clients: 50, opened, reconnected,
+      clientsPerInstance: [...new Set(instances.values())].map(id => [...instances.values()].filter(v => v === id).length), expectedBalls: expected.length,
       minReceived: Math.min(...seen.map(set => set.size)), maxReceived: Math.max(...seen.map(set => set.size)),
       missedBallDeliveries: missedTotal, clientsWithMisses: missed.filter(item => item.count).length,
       duplicateFrames: duplicates.length, outOfOrderFrames: outOfOrder.length,

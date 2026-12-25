@@ -4,6 +4,7 @@ const { auth } = require('../middleware/auth');
 const { broadcastChat } = require('../ws/hub');
 const { askWithFacts, moderateText } = require('../services/ai');
 const { allowChatMessage } = require('../services/chatRateLimit');
+const { sharedChatLimit } = require('../services/bus');
 const { isLocallyBlocked } = require('../services/moderation');
 const { buildMatchFacts } = require('../services/score');
 const wrap = require('../middleware/wrap');
@@ -20,7 +21,7 @@ router.post('/:id/chat', auth, wrap(async (req, res) => {
   const text = String(req.body?.text || '').trim();
   if (!text || text.length > 400) return res.status(400).json({ error: 'Message must be 1–400 characters' });
   const key = req.user._id.toString();
-  if (!allowChatMessage(windows, key)) return res.status(429).json({ error: 'Maximum 5 messages per 10 seconds' });
+  if (!(await sharedChatLimit(key) ?? allowChatMessage(windows, key))) return res.status(429).json({ error: 'Maximum 5 messages per 10 seconds' });
   if (isLocallyBlocked(text)) return res.status(422).json({ error: 'Message blocked by moderation' });
   if (!await moderateText(text)) return res.status(422).json({ error: 'Message blocked by moderation' });
   const message = await Chat.create({ matchId: req.params.id, userId: req.user._id, name: req.user.name, text });

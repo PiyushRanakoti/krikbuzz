@@ -2,6 +2,7 @@ require('dotenv').config();
 const dns = require("dns");
 dns.setServers(["8.8.8.8", "1.1.1.1"]);
 const path = require('path');
+const cluster = require('cluster');
 const express = require('express');
 const http = require('http');
 const cors = require('cors');
@@ -25,10 +26,27 @@ async function seedUsers() {
   await User.updateOne({ email: adminEmail }, { $setOnInsert: { email: adminEmail, name: 'Test Admin' }, $set: { role: 'admin', passwordHash: await bcrypt.hash(process.env.ADMIN_PASSWORD, 12) } }, { upsert: true });
   await User.updateOne({ email: fanEmail }, { $setOnInsert: { email: fanEmail, name: 'Test Fan' }, $set: { role: 'fan', passwordHash: await bcrypt.hash(process.env.FAN_PASSWORD, 12) } }, { upsert: true });
 }
+// With REDIS_URL set, INSTANCES copies of the server share one port and pass events through Redis.
+const INSTANCES = process.env.REDIS_URL ? Math.min(Math.max(Math.floor(Number(process.env.INSTANCES)) || 1, 1), 4) : 1;
+// Exactly one copy bowls the balls. SIMULATOR=off makes a separately started server a follower.
+const LEADER = cluster.isWorker ? process.env.LEADER === '1' : process.env.SIMULATOR !== 'off';
+
+function supervise() {
+  const roles = new Map();
+  const fork = leader => roles.set(cluster.fork({ LEADER: leader ? '1' : '0' }).id, leader);
+  cluster.once('listening', () => { for (let i = 1; i < INSTANCES; i++) fork(false); }); // The leader sets up the database first.
+  cluster.on('exit', worker => {
+    const leader = roles.get(worker.id);
+    roles.delete(worker.id);
+    setTimeout(() => fork(leader), 2000);
+  });
+  fork(process.env.SIMULATOR !== 'off');
+}
+
 async function main() {
   if (!process.env.JWT_SECRET) throw new Error('JWT_SECRET is missing. Add it to your environment variables.');
   await connectDB();
-  await seedUsers();
+  if (LEADER) await seedUsers();
   await initPush();
   const app = express();
   app.use(cors());
@@ -54,6 +72,7 @@ async function main() {
   attachWebSocket(server);
   const port = Number(process.env.PORT || 3000);
   server.listen(port, '0.0.0.0', () => console.log(`Krikbuzz Live listening on 0.0.0.0:${port}`));
+  if (!LEADER) return;
   startSimulator();
   // Every hour, delete demo balls and chat older than 6 hours (about 8,600 balls are kept).
   // MatchState keeps seq and the script position; cached commentary is small and reused.
@@ -63,4 +82,5 @@ async function main() {
   }, 60 * 60 * 1000);
   cleanup.unref?.();
 }
-main().catch(err => { console.error(err); process.exit(1); });
+if (cluster.isPrimary && INSTANCES > 1) supervise();
+else main().catch(err => { console.error(err); process.exit(1); });

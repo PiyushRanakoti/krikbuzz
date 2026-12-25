@@ -237,7 +237,7 @@ Not yet in place: rate limits on login, sign-up and Ask the match; a restricted 
 
 | Choice | Benefit | Cost |
 |---|---|---|
-| Single process | Simple, ordering is easy | No failover, limited connections |
+| One instance by default; more with Redis | Simple to run, scaling is a setting | Only one instance bowls, so it has no failover to another |
 | In-memory fan-out | Fast, no extra service | Cannot run two instances |
 | MongoDB transactions | Safe locking and sequencing | Needs a replica set |
 | Scripted match | Repeatable and testable | Same match every loop; the chase always falls short |
@@ -250,7 +250,7 @@ Not yet in place: rate limits on login, sign-up and Ask the match; a restricted 
 In the order expected (not load-tested):
 
 1. **Polling.** Every client asks for the match list and leaderboard every 5 seconds, which is about 20,000 requests a second to each. Every one reads and totals data. Fix: cache both on the server, or push them over the WebSocket.
-2. **WebSocket fan-out.** One process sends every ball to every socket in a loop. Fix: several gateway instances behind a load balancer, linked by Redis pub/sub.
+2. **WebSocket fan-out.** One process sends every ball to every socket in a loop. Fix: several gateway instances behind a load balancer. The Redis pub/sub link between them is built (`services/bus.js`); hosting them on separate machines is not set up.
 3. **Reconnect storms.** After an outage, every client asks for replay at once. Fix: an in-memory buffer of recent balls, and random delay before reconnecting.
 4. **Chat volume.** Each message goes to everyone and may call the AI. Fix: chat rooms, a separate service and queued moderation.
 5. **Simulator ownership.** With several instances, only one may produce balls. Fix: a leader lock.
