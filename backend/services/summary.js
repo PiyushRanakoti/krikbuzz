@@ -27,22 +27,28 @@ function buildSummary(balls, innings) {
   ] };
 }
 
-// Publish the computed highlights at once, then replace them if the AI words them better.
+// The AI's wording of the highlights, or the computed ones if it is unavailable or changes a number.
+async function wordHighlights(highlights) {
+  try {
+    const output = await generate(`Rewrite these three cricket highlights in a lively broadcast style. Keep every number and name exactly, add no new numbers or facts. Reply with a JSON array of 3 strings and nothing else: ${JSON.stringify(highlights)}`, null);
+    if (!output) return highlights;
+    const lines = JSON.parse(output.replace(/^```(?:json)?|```$/g, '').trim());
+    // Each line may only use numbers from the highlight it rewrites.
+    const safe = Array.isArray(lines) && lines.length === 3
+      && lines.every((line, i) => typeof line === 'string' && onlyUsesFactNumbers(line, highlights[i]));
+    return safe ? lines : highlights;
+  } catch (err) {
+    console.warn('AI summary not used:', err.message);
+    return highlights;
+  }
+}
+
+// Published once, after the wording is settled, so fans never see the text change.
 async function publishSummary(matchId, loop, innings, broadcast) {
   const balls = await Ball.find({ matchId, loop }).sort({ seq: 1 }).lean();
-  const summary = { id: `${loop}-${innings}`, loop, innings, ...buildSummary(balls, innings) };
-  const publish = async value => {
-    await MatchState.updateOne({ matchId }, { $set: { summary: value } });
-    broadcast(matchId, value);
-  };
-  await publish(summary);
-
-  const output = await generate(`Rewrite these three cricket highlights in a lively broadcast style. Keep every number and name exactly, add no new numbers or facts. Reply with a JSON array of 3 strings and nothing else: ${JSON.stringify(summary.highlights)}`, null);
-  if (!output) return;
-  const lines = JSON.parse(output.replace(/^```(?:json)?|```$/g, '').trim());
-  // Each line may only use numbers from the highlight it rewrites.
-  const safe = Array.isArray(lines) && lines.length === 3
-    && lines.every((line, i) => typeof line === 'string' && onlyUsesFactNumbers(line, summary.highlights[i]));
-  if (safe) await publish({ ...summary, highlights: lines });
+  const computed = buildSummary(balls, innings);
+  const summary = { id: `${loop}-${innings}`, loop, innings, ...computed, highlights: await wordHighlights(computed.highlights) };
+  await MatchState.updateOne({ matchId }, { $set: { summary } });
+  broadcast(matchId, summary);
 }
 module.exports = { buildSummary, publishSummary };

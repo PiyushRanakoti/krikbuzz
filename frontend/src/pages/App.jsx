@@ -39,7 +39,9 @@ export default function App() {
   const [tab, setTab] = useState('feed');
   const [saved] = useState(loadScorecard); // Last scorecard, shown while offline.
   const [match, setMatch] = useState(saved?.match || null); const [balls, setBalls] = useState(saved?.balls || []);
-  const [dismissed, setDismissed] = useState('');
+  // The closed summary is remembered, so it does not come back after a reload.
+  const [dismissed, setDismissed] = useState(() => { try { return localStorage.getItem('krikbuzz_closed_summary'); } catch { return null; } });
+  const closeSummary = id => { setDismissed(id); try { localStorage.setItem('krikbuzz_closed_summary', id); } catch { /* Closed until reload. */ } };
   const [notice, setNotice] = useState(''); // Short message from the header buttons.
   const [burst, setBurst] = useState(null); // Full-screen moment, cleared after a short time.
   const points = useRef({ user: null, value: null });
@@ -169,7 +171,7 @@ export default function App() {
           </div>
         </header>
         {notice && <p role="status" className="mx-3 mb-3 rounded-xl bg-white/15 px-3 py-2 text-sm">{notice}</p>}
-        <InningsSummary summary={match?.summary} latest={latest} dismissed={dismissed} onDismiss={setDismissed} />
+        <InningsSummary summary={match?.summary} dismissed={dismissed} onDismiss={closeSummary} />
         <Scoreboard match={match} balls={balls} compact={tab !== 'feed'} />
       </div>
 
