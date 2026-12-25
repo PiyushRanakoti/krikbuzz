@@ -211,7 +211,7 @@ A local blocklist runs first, then Gemini classifies the message. If Gemini is u
 
 ### Innings summary
 
-After the last ball of an innings, the server computes three highlights (top batter, best bowler, biggest over), saves them on `MatchState` and sends a `summary` WebSocket message. Gemini may then reword them; a line with a number not in its source highlight is rejected. The simulator pauses for `INNINGS_BREAK_MS` (default 10 seconds).
+After the last ball of an innings, the server computes three highlights (top batter, best bowler, biggest over) and asks Gemini to reword them; a line with a number not in its source highlight is rejected, and the computed lines are used if the AI is unavailable or slow (8 seconds). The finished summary is then saved on `MatchState` and sent once as a `summary` WebSocket message, and the app shows it until the fan closes it. The simulator pauses for `INNINGS_BREAK_MS` (default 10 seconds).
 
 ### Offline scorecard
 
