@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { nextPredictionTarget } = require('../services/predictions');
-const { allowChatMessage } = require('../services/chatRateLimit');
+const { takeLocal } = require('../services/rateLimit');
 const { orderedReplay } = require('../ws/replay');
 
 test('prediction locks the current over and targets the next over or innings', () => {
@@ -11,11 +11,10 @@ test('prediction locks the current over and targets the next over or innings', (
   assert.deepEqual(nextPredictionTarget({ innings: 2, over: 19 }, { innings: 2, over: 19 }, 248, 248, 1), { innings: 1, over: 0, loop: 2 });
 });
 
-test('chat rate limit allows five messages and rejects the sixth in ten seconds', () => {
-  const windows = new Map();
-  for (let i = 0; i < 5; i++) assert.equal(allowChatMessage(windows, 'u1', 1000 + i), true);
-  assert.equal(allowChatMessage(windows, 'u1', 1005), false);
-  assert.equal(allowChatMessage(windows, 'u1', 12000), true);
+test('rate limit allows five hits and rejects the sixth in ten seconds', () => {
+  for (let i = 0; i < 5; i++) assert.ok(takeLocal('u1', 5, 10000, 1000 + i));
+  assert.equal(takeLocal('u1', 5, 10000, 1005), false);
+  assert.ok(takeLocal('u1', 5, 10000, 12000));
 });
 
 test('replay merge sorts and removes duplicates without losing pending live balls', () => {

@@ -230,8 +230,18 @@ After a wicket is broadcast, the server sends a Web Push message to every subscr
 - Chat and questions are treated as untrusted data in AI prompts.
 - React escapes chat text, so it is not run as HTML.
 - Secrets come from environment variables only.
+- Request limits (429 with `Retry-After`), shared through Redis when it is on:
 
-Not yet in place: rate limits on login, sign-up and Ask the match; a restricted CORS origin; email verification.
+| Request | Limit |
+|---|---|
+| Chat message | 5 in 10 seconds per user |
+| Failed login | 10 per 5 minutes per IP and email, 100 per IP |
+| Sign-up | 50 per 10 minutes per IP |
+| Ask the match | 30 per minute per IP |
+
+Only failed logins count, so a correct password is never used up. The limits are loose on purpose, so that many people testing from one network are not blocked. The visitor's IP is read from `cf-connecting-ip`, which Cloudflare sets in front of Render; on a host without such a proxy the header could be forged.
+
+Not yet in place: a restricted CORS origin; email verification.
 
 ## 8. Trade-offs
 
@@ -243,7 +253,7 @@ Not yet in place: rate limits on login, sign-up and Ask the match; a restricted 
 | Scripted match | Repeatable and testable | Same match every loop; the chase always falls short |
 | Client totals the score from the balls it holds | Score changes with the ball, no request per ball | The same maths exists in the client and server |
 | 6-hour retention | Small database | Older balls cannot be replayed |
-| Chat limit in memory | No database writes | Resets on restart |
+| Limits in Redis or memory | No database writes | Without Redis they reset on restart |
 
 ## 9. What breaks first at 100,000 fans
 
@@ -263,5 +273,7 @@ In the order expected (not load-tested):
 | Match script follows cricket rules | Unit test |
 | Endpoints, roles, errors, locking, scoring, reconnect | Live tests with `TEST_BASE_URL` |
 | 50 concurrent clients, 10 reconnecting | `tests/ws-load.js` |
+
+GitHub Actions runs the tests and the frontend build on every push.
 
 Not covered by automated tests: Gemini responses, quota exhaustion and simulator restart.

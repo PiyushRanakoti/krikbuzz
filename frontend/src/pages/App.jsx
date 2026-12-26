@@ -14,6 +14,7 @@ import InningsSummary from '../components/InningsSummary';
 import { loadScorecard, saveScorecard } from '../api/offline';
 import AdminControls from '../components/AdminControls';
 import OverChart from '../components/OverChart';
+import Scorecard from '../components/Scorecard';
 import useMatchSocket from '../hooks/useMatchSocket';
 import { api, getUser, logout } from '../api/client';
 
@@ -190,6 +191,7 @@ export default function App() {
           <div className="grid items-start gap-3 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
             <div className={`${show('feed')} space-y-3`}>
               <OverChart balls={balls} />
+              <Scorecard balls={balls} />
               <BallFeed balls={balls} loading={loading} />
             </div>
             <div className="space-y-3">

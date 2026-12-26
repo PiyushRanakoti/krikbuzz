@@ -168,3 +168,14 @@ test('live prediction is scored 10, 3 or 0 when its over ends (requires TEST_BAS
   const row = leaderboard.find(r => r._id === user.id);
   if (row) assert.equal(row.points, expected); // Only the top 50 are listed.
 });
+
+test('live login: repeated wrong passwords are slowed, correct ones are not counted (requires TEST_BASE_URL)', { skip }, async () => {
+  const login = (email, password) => request('/api/auth/login', { method: 'POST', body: JSON.stringify({ email, password }) });
+  const account = { email: `guess-${Date.now()}@krikbuzz.test`, password: 'TestPass123!', name: 'Guess' };
+  assert.equal((await request('/api/auth/signup', { method: 'POST', body: JSON.stringify(account) })).status, 201);
+  for (let i = 0; i < 12; i++) assert.equal((await login(account.email, account.password)).status, 200);
+  for (let i = 0; i < 10; i++) assert.equal((await login(account.email, 'wrong-password')).status, 401);
+  const blocked = await login(account.email, 'wrong-password');
+  assert.equal(blocked.status, 429);
+  assert.ok(blocked.headers.get('retry-after'));
+});

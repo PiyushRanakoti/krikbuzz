@@ -1,5 +1,7 @@
 # Krikbuzz Live
 
+[![tests](https://github.com/PiyushRanakoti/krikbuzz/actions/workflows/tests.yml/badge.svg)](https://github.com/PiyushRanakoti/krikbuzz/actions/workflows/tests.yml)
+
 A mobile-first, real-time cricket match centre: live scoreboard, ball-by-ball AI commentary, next-over predictions with a leaderboard, moderated fan chat and "Ask the match" by text or voice.
 
 A built-in simulator plays a scripted India v Australia T20 match (match id `demo`), one ball every 2.5 seconds, looping forever. The players are real, but the match and every ball in it are invented. No external cricket data is used.
@@ -19,10 +21,12 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for diagrams, the data model and trade-of
 ## Features
 
 - Live score, batters, bowler, this over, and a runs graph with one line for each innings.
+- Full scorecard for both innings: every batter and bowler, folded closed until opened.
 - Ball-by-ball commentary, runs-per-over chart and an innings summary with three highlights.
 - Predictions on the next over (10 points exact, 3 for the next bucket) with a live leaderboard.
 - Fan chat with a limit of 5 messages in 10 seconds and moderation.
 - "Ask the match" answers from match data, by typing or speaking, and can read the answer aloud.
+- Limits on failed logins, sign-ups and questions.
 - Installable app with an offline scorecard, wicket notifications, sound effects and a dark theme.
 - Admin button to bowl the next ball.
 
@@ -120,7 +124,7 @@ The header buttons switch sound effects, wicket notifications and the dark theme
 
 ## Running two instances (Redis)
 
-With `REDIS_URL` set, every ball, chat message and innings summary goes through Redis pub/sub, so fans connected to different instances see the same match. The chat limit is shared too. One instance bowls; the others only serve fans. If a ball is missed on the way through Redis, or Redis is down, instances read it from MongoDB.
+With `REDIS_URL` set, every ball, chat message and innings summary goes through Redis pub/sub, so fans connected to different instances see the same match. The request limits are shared too. One instance bowls; the others only serve fans. If a ball is missed on the way through Redis, or Redis is down, instances read it from MongoDB.
 
 **One service (as on Render):** set `REDIS_URL` and `INSTANCES=2`. Node starts two processes sharing one port. This is two instances on one machine: it shows the design but adds no hardware.
 
@@ -174,11 +178,13 @@ npm run test:load --prefix backend         # 50 WebSocket clients, 10 of them re
 npm run test:load --prefix backend -- wss://krikbuzz-1-9odb.onrender.com
 ```
 
+GitHub Actions runs all of these on every push, against a fresh MongoDB replica set (`.github/workflows/tests.yml`). Gemini is not called there.
+
 In PowerShell, set the variable first: `$env:TEST_BASE_URL="http://localhost:3000"; npm test`.
 
-The HTTP and WebSocket tests cover sign-up roles, bad tokens, limits, prediction locking, scoring a predicted over, and replay after `since`. They add test accounts and bowl extra balls, so run them against a local database.
+The HTTP and WebSocket tests cover sign-up roles, bad tokens, limits, prediction locking, scoring a predicted over, the login limit, and replay after `since`. They add test accounts and bowl extra balls, so run them against a local database.
 
-Last local run (MongoDB 8.0, no Gemini key): 17 of 17 tests passed. In the 50-client run, 10 clients disconnected and reconnected, no client missed or repeated a ball, and the slowest live delivery took 14 ms.
+Last local run (MongoDB 8.0, no Gemini key): 18 of 18 tests passed. In the 50-client run, 10 clients disconnected and reconnected, no client missed or repeated a ball, and the slowest live delivery took 14 ms.
 
 **Live link, 25 December 2026** (50 WebSocket clients run from India against the Render server in Singapore, with MongoDB Atlas in Mumbai): all 50 connected, and 10 of them disconnected and reconnected. No client missed a ball, including the ones bowled while it was away, and none arrived twice or out of order. Live delivery time, from saving a ball to receiving it and corrected for clock difference, averaged 279 ms; 95th percentile 312 ms, slowest 329 ms. This is one run of about 25 seconds.
 
@@ -240,7 +246,7 @@ The automated tests cover the non-AI paths. Gemini features, notifications and v
 - `services/score.js`: score maths, match facts and prediction points.
 - `services/predictions.js`: which over is open.
 - `services/ai.js`: Gemini calls, quota and timeout. `answers.js`: non-AI answers. `commentary.js`: cached and template lines.
-- `services/chatRateLimit.js`, `moderation.js`: message limit and blocklist. `summary.js`: innings highlights. `push.js`: wicket notifications.
+- `services/rateLimit.js`, `moderation.js`: request limits and chat blocklist. `summary.js`: innings highlights. `push.js`: wicket notifications.
 - `simulator/`: the scripted match and the 2.5-second ball loop.
 - `ws/`: replay, live fan-out and heartbeat.
 - `tests/`: unit tests, live tests and the 50-client script.

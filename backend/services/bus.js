@@ -34,17 +34,25 @@ function publish(event) {
 const enabled = () => Boolean(process.env.REDIS_URL);
 const healthy = () => Boolean(publisher?.isReady && subscriber?.isReady);
 
-// The chat limit shared by all instances: 5 messages in any 10 seconds. Returns null if Redis cannot answer.
-const LIMIT = `redis.call('ZREMRANGEBYSCORE', KEYS[1], 0, ARGV[1] - 10000)
-if redis.call('ZCARD', KEYS[1]) >= 5 then return 0 end
+// A sliding-window limit shared by all instances: `max` hits in any `windowMs`.
+// Returns the id of the hit, false when the limit is reached, or null if Redis cannot answer.
+const LIMIT = `redis.call('ZREMRANGEBYSCORE', KEYS[1], 0, ARGV[1] - ARGV[4])
+if redis.call('ZCARD', KEYS[1]) >= tonumber(ARGV[3]) then return 0 end
 redis.call('ZADD', KEYS[1], ARGV[1], ARGV[2])
-redis.call('PEXPIRE', KEYS[1], 10000)
+redis.call('PEXPIRE', KEYS[1], ARGV[4])
 return 1`;
-async function sharedChatLimit(userId, now = Date.now()) {
+async function sharedTake(key, max, windowMs, now = Date.now()) {
   if (!publisher?.isReady) return null;
+  const id = `${now}-${Math.random()}`;
   try {
-    return await publisher.eval(LIMIT, { keys: [`krikbuzz:chat:${userId}`], arguments: [String(now), `${now}-${Math.random()}`] }) === 1;
+    const allowed = await publisher.eval(LIMIT, { keys: [`krikbuzz:${key}`], arguments: [String(now), id, String(max), String(windowMs)] });
+    return allowed === 1 ? id : false;
   } catch { return null; }
 }
 
-module.exports = { startBus, publish, enabled, healthy, sharedChatLimit };
+// Gives a hit back, for limits that only count failures.
+function sharedRelease(key, id) {
+  if (publisher?.isReady) publisher.zRem(`krikbuzz:${key}`, id).catch(() => {});
+}
+
+module.exports = { startBus, publish, enabled, healthy, sharedTake, sharedRelease };
